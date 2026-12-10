@@ -118,10 +118,10 @@ build; the write-up proves you can think about quality and measurement.
   through 11:23 PM", while ~21 had already left. The facts were right; the summary sentence
   didn't hang together. Fix if it recurs: a rule like "for how-many questions give total,
   already left and still to come" (prompt v7 + eval). Write-up material (see above).
-- **`.claude/settings.json` auto-allows `mcp__Figma` (including Figma write tools) and
-  `gh pr merge`.** Flagged 2026-10-28: a malicious instruction in repo content or tool output
-  could then change Figma files or merge a PR without a prompt. Suggest narrowing to Figma read
-  tools and removing the `gh pr merge` entries; Puriya's call.
+- **`.claude/settings.json` narrowed (2026-12-10).** It used to auto-allow every Figma tool
+  (write tools included) and `gh pr merge`, so an injected instruction in repo content or tool
+  output could edit Figma files or merge a PR without a prompt (flagged 2026-10-28). Now only
+  read-only Figma tools run unprompted; merging and Figma edits ask first. Puriya chose this.
 - **Anthropic key expiry:** the old Vercel key expired after 30 days and silently broke the
   live ask box (401s, visible as error rows in `events`). If it happens again, rotate the
   key in Vercel (Production + Preview), then **redeploy**.
