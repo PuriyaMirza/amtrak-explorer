@@ -290,6 +290,8 @@ would be 100+ queries from NYP.
   options (`pairCount`) wins; ties go to the faster place. A short band is topped up from the rest;
   cards 6+ keep the server's fastest-first order. Known weak spot: from NYP the 3–5 h pick is
   Route 128 (tied with Back Bay and South Station at 18 options). B8 regions could fix it.
+- Each card has a "Fastest train: 2h 56m" pill (`fastestMinutes`, the band measure), because the trip
+  shown is the one with the most time there and is often a slower train (WAS: card 3h 41m).
 - **Only places more than an hour away** (Puriya, 2026-12-12): `planWeekendAll` drops a destination
   whose fastest direct outbound train takes 60 min or less (`MIN_AWAY_MINUTES`), before counting, so
   "N destinations" matches the cards. Fixed rule, not a filter chip. The AI's `plan_weekend` is unaffected.

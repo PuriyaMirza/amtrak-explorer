@@ -61,6 +61,10 @@ export function tripCardModel(dest, { outDate, returnDate, longestMinutes }) {
       ? `Arrives next day. Time in ${station.name} is ${durationLabel(minutes)}.`
       : null,
     otherCount: dest.pairCount - 1,
+    // The fastest direct outbound train (server's fastestMinutes): the same number the
+    // distance bands use, so "2–3 h away" matches what the card says even when the trip
+    // shown is a slower train with more time at the destination.
+    fastest: Number.isFinite(dest.fastestMinutes) ? `Fastest train: ${durationLabel(dest.fastestMinutes)}` : null,
   }
 }
 
@@ -131,7 +135,10 @@ export function renderTripCard(doc, m, { loadPairs, onOpen = () => {} }) {
   // The stop id sits beside the name: "New Haven" is two stations (NHV, STS),
   // and "Newark Amtrak" is Delaware, not New Jersey (until B8 adds the state).
   title.append(' ', el('span', 'meta', m.stopId))
-  head.append(title, el('span', 'pill pill--soft', m.pill))
+  const tags = el('div', 'trip-tags')
+  tags.append(el('span', 'pill pill--soft', m.pill))
+  if (m.fastest) tags.append(el('span', 'pill pill--accent', m.fastest))
+  head.append(title, tags)
   card.append(head)
 
   for (const leg of [m.out, m.back]) {

@@ -13,6 +13,7 @@ const PHL = {
     hoursAtDestination: 53.2, minutesAtDestination: 3189,
   },
   pairCount: 40,
+  fastestMinutes: 66,
 }
 const dates = { outDate: '2026-12-18', returnDate: '2026-12-20' }
 
@@ -35,6 +36,7 @@ test('tripCardModel: the card strings for a best pair', () => {
   assert.equal(m.stayShare, 0.5)
   assert.equal(m.nextDay, null)
   assert.equal(m.otherCount, 39)
+  assert.equal(m.fastest, 'Fastest train: 1h 6m')
 })
 
 test('tripCardModel: hours come from the server minutes, never recomputed from times', () => {
@@ -53,6 +55,7 @@ test('tripCardModel: an overnight outbound says it arrives next day; short legs 
   assert.equal(m.out.arrivePill, '+1 day')
   assert.equal(m.nextDay, 'Arrives next day. Time in Chicago is 35h 45m.')
   assert.equal(m.otherCount, 0)
+  assert.equal(m.fastest, null) // no fastestMinutes in this fixture: no pill, never "NaN"
   const short = tripCardModel({ ...PHL, best: { ...PHL.best, out: leg('1', 'R', '1:00 PM', '1:20 PM', '0h 20m') } },
     { ...dates, longestMinutes: 3189 })
   assert.equal(short.out.duration, '20m')
