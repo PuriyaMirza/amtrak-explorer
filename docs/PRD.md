@@ -283,8 +283,11 @@ would be 100+ queries from NYP.
   2026-12-12: the finder sends `minutesAtDestination` too (exact; the card shows "53h 9m"), and the
   browser only formats it.
 - Built: the stop_id sits beside the name ("New Haven" is NHV and STS; "Newark Amtrak" is Delaware)
-  until B8 adds the state. The pill is the outbound route until B8 adds the region. 10 cards, then
-  "Show more (N left)".
+  until B8 adds the state. The pill is the outbound route until B8 adds the region. **5 cards**, then
+  "Show more (N left)" (Puriya, 2026-12-12).
+- **Only places more than an hour away** (Puriya, 2026-12-12): `planWeekendAll` drops a destination
+  whose fastest direct outbound train takes 60 min or less (`MIN_AWAY_MINUTES`), before counting, so
+  "N destinations" matches the cards. Fixed rule, not a filter chip. The AI's `plan_weekend` is unaffected.
 - "More times (N)": `GET /api/weekend?...&to=<stop_id>` (shape-checked, compared only with our own
   ids) returns that one destination with every pair, fetched only when the card is expanded. Not
   sent for all destinations up front (~500 KB est. for 191 from NYP).

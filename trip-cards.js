@@ -13,7 +13,7 @@
 // and clock changes. This file only formats them.
 import { parseIsoDate } from './schedule.js'
 
-export const CARDS_PER_PAGE = 10
+export const CARDS_PER_PAGE = 5 // Puriya 2026-12-12: 5, then "Show more"
 export const AMTRAK_URL = 'https://www.amtrak.com/'
 
 // 3192 → "53h 12m"; 45 → "45m"; 120 → "2h 0m"

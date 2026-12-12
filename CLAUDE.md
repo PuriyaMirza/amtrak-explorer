@@ -86,6 +86,7 @@ weekend.js          planWeekend(sql, {from, to, outDate|outDay, returnDate|retur
                     Plain data. Pairing lives in pairTrains(), shared with
                     planWeekendAll(sql, {from, outDate, returnDate, filters}) — the Weekend
                     finder (B4): every destination at once, best pair each, total vs matched.
+                    Only places whose fastest direct train is > 60 min (MIN_AWAY_MINUTES).
                     matchDestinations() applies the filters in plain JS (no DB), so B6 can
                     re-run it with one filter loosened
 destination.js      destinationSummary(sql, {from, to, date}) — the destination header (B3):
@@ -97,7 +98,8 @@ finder.js           the Weekend finder card (04, B5): 14-day leave-date strip (d
                     all text via textContent. No "N timetables" count (every day differs; PRD B5)
 trip-cards.js       trip option cards (B1): tripCardModel/pairRowModel (pure, tested) + renderTripCard
                     (textContent only). OUT/BACK rows, +1 day pill, "Time in X" from the server's
-                    minutesAtDestination (never recomputed), bar vs the longest stay, "More times (N)"
+                    minutesAtDestination (never recomputed), bar vs the longest stay, 5 cards then
+                    "Show more", "More times (N)"
                     loaded on demand via /api/weekend?to=, "Check fares on Amtrak.com". No fares shown
 holidays.js         usFederalHolidays(year) / holidayMap(start, end): computed US federal holidays with
                     observed dates (pure, tested). Holiday schedules are NOT in the feed; this only marks them

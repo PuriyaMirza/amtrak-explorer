@@ -3,7 +3,7 @@
 // Fixture rows only, no network.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { planWeekend, planWeekendAll, normalizeFinderFilters, FINDER_MAX_NIGHTS } from '../weekend.js'
+import { planWeekend, planWeekendAll, normalizeFinderFilters, FINDER_MAX_NIGHTS, MIN_AWAY_MINUTES } from '../weekend.js'
 import { findDirectTrainsAll } from '../schedule.js'
 import { createHandler, parseFinderQuery } from '../api/weekend.js'
 import { fakeSql, mockRes } from './helpers.js'
@@ -260,4 +260,28 @@ test('api/weekend: `to` is shape-checked (400) and works', async () => {
   assert.equal(res.statusCode, 200)
   assert.deepEqual(res.body.destinations.map((d) => d.station.stop_id), ['PHL'])
   assert.ok(Array.isArray(res.body.destinations[0].pairs))
+})
+
+// ---- Only places more than an hour away (Puriya 2026-12-12) ----
+
+test('planWeekendAll: a destination whose fastest train is 60 min or less is left out (counts too)', async () => {
+  const near = (id, name, mins) => ({
+    from: at(id, name)(leg('N' + id, 'Northeast Regional', hms(18, 0), hms(18, 0) + mins * 60, only('friday'))),
+    to: at(id, name)(leg('S' + id, 'Northeast Regional', hms(20, 0), hms(20, 0) + mins * 60, only('sunday'))),
+  })
+  const newark = near('NWK', 'Newark', 16)
+  const edge = near('TRE', 'Trenton', MIN_AWAY_MINUTES) // exactly 60: out
+  const justOver = near('MET', 'Metropark', MIN_AWAY_MINUTES + 1) // 61: in
+  const fanOut = {
+    'from:NYP': [...FAN_OUT['from:NYP'], newark.from, edge.from, justOver.from],
+    'to:NYP': [...FAN_OUT['to:NYP'], newark.to, edge.to, justOver.to],
+  }
+  const { r } = await finder({}, { fanOut })
+  assert.ok(!ids(r).includes('NWK'))
+  assert.ok(!ids(r).includes('TRE'))
+  assert.ok(ids(r).includes('MET'))
+  assert.equal(r.total, 4) // PHL, BOS, CHI, MET
+  // Asking for a near place by id finds nothing either.
+  const { r: one } = await finder({}, { fanOut, to: 'NWK' })
+  assert.deepEqual(one.destinations, [])
 })

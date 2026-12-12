@@ -331,6 +331,11 @@ export async function planWeekend(sql, options) {
 
 // Longest trip the finder plans (the date strip shows two weeks).
 export const FINDER_MAX_NIGHTS = 14
+// The finder only lists places MORE than an hour away: a destination whose
+// fastest direct train (outbound, unfiltered) takes 60 minutes or less is not a
+// weekend trip (Puriya 2026-12-12). Applied before counting, so `total` and
+// `matched` agree with the cards. The AI's plan_weekend is not affected.
+export const MIN_AWAY_MINUTES = 60
 
 // The finder's filters, validated. Every field is optional; anything else in
 // `raw` is ignored (fields are read one by one, never spread). Throws a plain
@@ -468,6 +473,7 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters, 
   const backBy = new Map(back.stations.map((s) => [s.station.stop_id, s.trains]))
   const prepared = out.stations
     .filter((s) => backBy.has(s.station.stop_id))
+    .filter((s) => Math.min(...s.trains.map((t) => t.durationMinutes)) > MIN_AWAY_MINUTES)
     .map((s) => ({
       station: { ...s.station, name: stationName(s.station.stop_id, s.station.name) },
       outTrains: s.trains,
