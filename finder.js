@@ -17,7 +17,7 @@
 import { todayInNewYork, parseIsoDate, addDays, toIso } from './schedule.js'
 import { holidayMap } from './holidays.js'
 import { chipGroup } from './chips.js'
-import { tripCardModel, renderTripCard, longestStay, CARDS_PER_PAGE } from './trip-cards.js'
+import { tripCardModel, renderTripCard, longestStay, featuredOrder, CARDS_PER_PAGE } from './trip-cards.js'
 
 export const STRIP_DAYS = 14
 export const MAX_NIGHTS = 14 // same cap as the server (weekend.js FINDER_MAX_NIGHTS)
@@ -194,7 +194,9 @@ export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, onC
   let shown = 0
   let current = null
   function showCards(result, params) {
-    current = { result, params, longest: longestStay(result.destinations) }
+    // A mix of distances first (featuredOrder), then the rest, fastest first.
+    current = { result: { ...result, destinations: featuredOrder(result.destinations) }, params,
+      longest: longestStay(result.destinations) }
     shown = 0
     cards.replaceChildren()
     notes.replaceChildren(...(result.notes ?? []).map((n) => el('li', null, n)))

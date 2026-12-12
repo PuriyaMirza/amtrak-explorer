@@ -99,7 +99,7 @@ finder.js           the Weekend finder card (04, B5): 14-day leave-date strip (d
 trip-cards.js       trip option cards (B1): tripCardModel/pairRowModel (pure, tested) + renderTripCard
                     (textContent only). OUT/BACK rows, +1 day pill, "Time in X" from the server's
                     minutesAtDestination (never recomputed), bar vs the longest stay, 5 cards then
-                    "Show more", "More times (N)"
+                    "Show more" (featuredOrder: first 5 = 2 at 1–2 h, 2 at 2–3 h, 1 at 3–5 h), "More times (N)"
                     loaded on demand via /api/weekend?to=, "Check fares on Amtrak.com". No fares shown
 holidays.js         usFederalHolidays(year) / holidayMap(start, end): computed US federal holidays with
                     observed dates (pure, tested). Holiday schedules are NOT in the feed; this only marks them

@@ -285,6 +285,11 @@ would be 100+ queries from NYP.
 - Built: the stop_id sits beside the name ("New Haven" is NHV and STS; "Newark Amtrak" is Delaware)
   until B8 adds the state. The pill is the outbound route until B8 adds the region. **5 cards**, then
   "Show more (N left)" (Puriya, 2026-12-12).
+- **The first 5 mix distances** (Puriya, 2026-12-12; `featuredOrder` in `trip-cards.js`): 2 places
+  1–2 h away, 2 at 2–3 h, 1 at 3–5 h, by the fastest direct train. Within a band, most round-trip
+  options (`pairCount`) wins; ties go to the faster place. A short band is topped up from the rest;
+  cards 6+ keep the server's fastest-first order. Known weak spot: from NYP the 3–5 h pick is
+  Route 128 (tied with Back Bay and South Station at 18 options). B8 regions could fix it.
 - **Only places more than an hour away** (Puriya, 2026-12-12): `planWeekendAll` drops a destination
   whose fastest direct outbound train takes 60 min or less (`MIN_AWAY_MINUTES`), before counting, so
   "N destinations" matches the cards. Fixed rule, not a filter chip. The AI's `plan_weekend` is unaffected.

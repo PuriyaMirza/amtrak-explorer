@@ -1,7 +1,7 @@
 // Tests the pure half of trip-cards.js (PRD §7.1 B1). The DOM half is checked in a browser.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { durationLabel, legDate, dayOffsetLabel, tripCardModel, pairRowModel, longestStay } from '../trip-cards.js'
+import { durationLabel, legDate, dayOffsetLabel, tripCardModel, pairRowModel, longestStay, featuredOrder } from '../trip-cards.js'
 
 const leg = (train, route, depart, arrive, duration, arriveDayOffset = 0) =>
   ({ train, route, depart, arrive, duration, arriveDayOffset })
@@ -77,4 +77,37 @@ test('pairRowModel: compact rows, the best pair marked', () => {
 test('longestStay', () => {
   assert.equal(longestStay([PHL, { ...PHL, best: { ...PHL.best, minutesAtDestination: 10 } }]), 3189)
   assert.equal(longestStay([]), 0)
+})
+
+// ---- featuredOrder: the first 5 cards mix distances ----
+
+const place = (id, fastestMinutes, pairCount) => ({ station: { stop_id: id, name: id }, fastestMinutes, pairCount })
+// Real NYP numbers for Dec 18–20, 2026 (fastest minutes, round-trip options), in the server's order.
+const NYP = [
+  place('PHL', 66, 58), place('BRP', 72, 13), place('POU', 81, 13), place('WIL', 90, 39), place('NHV', 94, 19),
+  place('BAL', 138, 40), place('BWI', 152, 28), place('WAS', 176, 43), place('PVD', 180, 18),
+  place('NCR', 188, 12), place('RTE', 207, 18), place('BBY', 216, 18), place('BOS', 227, 18),
+  place('CHI', 1085, 1),
+]
+const order = (list) => featuredOrder(list).map((d) => d.station.stop_id)
+
+test('featuredOrder: 2 at 1–2 h, 2 at 2–3 h, 1 at 3–5 h, most options first; the rest keep their order', () => {
+  assert.deepEqual(order(NYP).slice(0, 5), ['PHL', 'WIL', 'WAS', 'BAL', 'RTE'])
+  assert.deepEqual(order(NYP).slice(5), ['BRP', 'POU', 'NHV', 'BWI', 'PVD', 'NCR', 'BBY', 'BOS', 'CHI'])
+})
+
+test('featuredOrder: band edges (120 is 1–2 h, 180 is 2–3 h, 300 is 3–5 h; 301 is none)', () => {
+  const list = [place('A', 120, 1), place('B', 121, 1), place('C', 180, 1), place('D', 300, 1), place('E', 301, 9)]
+  assert.deepEqual(order(list), ['A', 'B', 'C', 'D', 'E'])
+  // Only 1 place is 1–2 h, so E (301 min, no band) tops the page up to 5.
+  assert.deepEqual(order(list.slice(0, 4)), ['A', 'B', 'C', 'D'])
+})
+
+test('featuredOrder: a short band is topped up from the rest, nothing lost or repeated', () => {
+  const list = [place('X', 70, 5), place('Y', 400, 3), place('Z', 500, 2), place('W', 150, 1)]
+  const got = order(list)
+  assert.deepEqual(got.slice(0, 2), ['X', 'W'])
+  assert.deepEqual([...got].sort(), ['W', 'X', 'Y', 'Z'])
+  assert.equal(got.length, 4)
+  assert.deepEqual(order([]), [])
 })

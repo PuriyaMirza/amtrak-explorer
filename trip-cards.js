@@ -76,6 +76,36 @@ export function pairRowModel(pair, best) {
   }
 }
 
+// The first page mixes distances (Puriya 2026-12-12): 2 places 1–2 h away,
+// 2 places 2–3 h, 1 place 3–5 h, by the fastest direct train (fastestMinutes,
+// the same measure as the server's 1-hour cutoff). Within a band, the places
+// with the most round-trip options (pairCount) win; ties go to the faster one,
+// then the name. A band with too few places is topped up from the rest in list
+// order, so the page still has 5 when it can. Everything not featured follows
+// in the server's order (fastest first). Pure: returns a new array.
+export const FEATURED_BANDS = [
+  { over: 60, upTo: 120, take: 2 },
+  { over: 120, upTo: 180, take: 2 },
+  { over: 180, upTo: 300, take: 1 },
+]
+export function featuredOrder(destinations, bands = FEATURED_BANDS) {
+  const picked = new Set()
+  const featured = []
+  for (const band of bands) {
+    const inBand = destinations
+      .filter((d) => !picked.has(d) && d.fastestMinutes > band.over && d.fastestMinutes <= band.upTo)
+      .sort((a, b) => b.pairCount - a.pairCount || a.fastestMinutes - b.fastestMinutes ||
+        a.station.name.localeCompare(b.station.name))
+    for (const d of inBand.slice(0, band.take)) { picked.add(d); featured.push(d) }
+  }
+  const want = bands.reduce((n, b) => n + b.take, 0)
+  for (const d of destinations) {
+    if (featured.length >= want) break
+    if (!picked.has(d)) { picked.add(d); featured.push(d) }
+  }
+  return [...featured, ...destinations.filter((d) => !picked.has(d))]
+}
+
 export const longestStay = (destinations) =>
   destinations.reduce((m, d) => Math.max(m, d.best.minutesAtDestination), 0)
 
