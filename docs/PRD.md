@@ -189,7 +189,7 @@ Puriya):** build the closest honest version of every card, with these decisions:
 
 | Sheet | Card | Built | Dropped, and why |
 |---|---|---|---|
-| 01 | Travel window & trip length | Two-week date strip from today, leave date, trip-length chips (Day trip, 1 night, 2 nights, 3+ nights) that set the back date, day-type dot, holiday ring, "N timetables in this window" | Searching several leave dates at once (scope; later) |
+| 01 | Travel window & trip length | Two-week date strip from today, leave date, trip-length chips (Day trip, 1 night, 2 nights, 3+ nights) that set the back date, day-type dot, holiday ring ("N timetables" dropped, see B5) | Searching several leave dates at once (scope; later) |
 | 02 | Smart filters | Skip Acela, No overnight, regions (8 chips), depart after / back before, min hours at destination, max one-way time, "N of M destinations match", Reset | Max fare (no fares) |
 | 03 | Trip option card (B1) | Destination and route pill, OUT and BACK legs, hours at destination + bar, "Check fares on Amtrak.com →" | `$$` tier, "Seen $38–62" pill (no fares) |
 | 04 | Fare provenance | — | Whole card (no fares) |
@@ -250,10 +250,19 @@ would be 100+ queries from NYP.
 - Dot per day by **day type**: weekday, Saturday, Sunday. A **ring** marks a US federal holiday
   (`holidays.js`: pure `usFederalHolidays(year)`, observed-date rules, unit-tested; the feed window
   holds 13 of them, Labor Day at both ends). Tooltip/legend: "Holiday: schedule may differ; holiday timetables aren't in our data."
-- "N timetables in this window": dates whose set of active `service_id`s is identical share a
-  timetable. `calendarPatterns(sql, { start, days })` (fixed SQL over `calendar`, a good
-  `array_agg` / `GROUP BY` exercise) → `[{ date, patternId }]`. `GET /api/calendar?start=&days=`.
-- Dates outside the feed are disabled, with the `outsideFeed` note.
+- **Dropped (2026-12-12, option A): "N timetables in this window"** and `/api/calendar`. Checked
+  on the live DB: every one of the next 14 days has its own set of active `service_id`s, and the
+  same weekday differs week to week from Nov 8 to Jan 8 (it repeats Jan 9 to Mar 11, then changes
+  again). So the count would always read about 14 and mean nothing. Side finding, unverified: the
+  feed may encode holiday-season service through short calendar windows; the holiday caveat stays.
+- No new endpoint: the strip is computed in the browser (`finder.js`, `holidays.js`); one
+  `GET /api/weekend?out=&back=&from=` per settled change (250 ms debounce), result shown as one line
+  ("51 destinations have a direct round trip from …") until B1 adds the cards. The 14-day strip
+  always sits inside the feed window; an `outsideFeed` reply is still shown as its note.
+- A holiday inside the chosen trip adds a line: "<holiday> is in this trip. Holiday schedules
+  aren't in our data; confirm on amtrak.com."
+- Logging: `finder` event (browser whitelist in `api/log.js`): `target_id` = from stop_id,
+  `result_group` 'finder', metadata `{out, back, nights, matched, total}`.
 
 #### B6: Smart filters + empty state (sheets 02, 08b)
 - Controls from the B4 filter list. Sliders: depart after / back before 0–24 h (two thumbs, 15-min

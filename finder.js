@@ -1,0 +1,226 @@
+// The Weekend finder card (PRD §7.1 B5, Figma sheet 01 "Travel window & trip
+// length"): a two-week date strip to pick the leave date, trip-length chips that
+// set the back date, and a one-line result from GET /api/weekend.
+// (B1 adds the trip cards and B6 the filters, both in this card.)
+//
+// Two halves:
+//   - small PURE functions (dates, labels, the query string) that
+//     test/finder.test.js runs without a browser
+//   - mountFinder(), which builds the card's DOM. Every piece of text goes in
+//     with textContent, never as HTML, so a station name from the database is
+//     always shown as text.
+//
+// Strip markers (option A, Puriya 2026-12-12): a dot per day type (weekday /
+// Saturday / Sunday) and a ring on US federal holidays. No "N timetables"
+// count: in this feed every day has its own set of service ids, so it would
+// always read ~14 and mean nothing.
+import { todayInNewYork, parseIsoDate, addDays, toIso } from './schedule.js'
+import { holidayMap } from './holidays.js'
+import { chipGroup } from './chips.js'
+
+export const STRIP_DAYS = 14
+export const MAX_NIGHTS = 14 // same cap as the server (weekend.js FINDER_MAX_NIGHTS)
+
+const WEEKDAY_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+const fmt = (iso, options) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }).format(parseIsoDate(iso))
+
+// "Fri, Dec 18"
+export const shortDate = (iso) => fmt(iso, { weekday: 'short', month: 'short', day: 'numeric' })
+// "Friday, December 18"
+export const longDate = (iso) => fmt(iso, { weekday: 'long', month: 'long', day: 'numeric' })
+
+// The default leave date: the next Friday, today included.
+export function nextFriday(todayIso) {
+  const today = parseIsoDate(todayIso)
+  return toIso(addDays(today, (5 - today.getUTCDay() + 7) % 7))
+}
+
+export function backDate(leaveIso, nights) {
+  return toIso(addDays(parseIsoDate(leaveIso), nights))
+}
+
+// The strip: `count` days from `startIso`, each with what the cell shows.
+//   dayType  'weekday' | 'saturday' | 'sunday'  (the dot)
+//   holiday  the holiday's name, or null        (the ring)
+export function stripDays(startIso, count = STRIP_DAYS) {
+  const start = parseIsoDate(startIso)
+  const endIso = toIso(addDays(start, count - 1))
+  const holidays = holidayMap(startIso, endIso)
+  return Array.from({ length: count }, (_, i) => {
+    const d = addDays(start, i)
+    const date = toIso(d)
+    const dow = d.getUTCDay()
+    return {
+      date,
+      letter: WEEKDAY_LETTER[dow],
+      day: d.getUTCDate(),
+      dayType: dow === 6 ? 'saturday' : dow === 0 ? 'sunday' : 'weekday',
+      holiday: holidays.get(date) ?? null,
+    }
+  })
+}
+
+// What a screen reader hears for one day cell.
+export function dayLabel(cell, { leave, back }) {
+  const parts = [longDate(cell.date)]
+  if (cell.date === leave) parts.push('leave date')
+  else if (cell.date > leave && cell.date <= back) parts.push('during the trip')
+  if (cell.holiday) parts.push(`${cell.holiday}, holiday schedule may differ`)
+  return parts.join(', ')
+}
+
+// The trip-length chips. "3+ nights" opens a stepper (3 to MAX_NIGHTS).
+export const LENGTH_OPTIONS = [
+  { label: 'Day trip', value: '0' },
+  { label: '1 night', value: '1' },
+  { label: '2 nights', value: '2' },
+  { label: '3+ nights', value: '3+' },
+]
+export const nightsLabel = (n) => (n === 0 ? 'Day trip' : n === 1 ? '1 night' : `${n} nights`)
+
+// The /api/weekend query string. Only these three values, all from our own
+// state (dates we computed, the validated home station id).
+export function finderParams({ from, leave, back }) {
+  return new URLSearchParams({ out: leave, back, from }).toString()
+}
+
+// The one line under the strip until B1 adds the cards.
+export function summaryText(result) {
+  if (!result) return ''
+  if (result.outsideFeed) return result.notes?.[0] ?? 'Those dates are outside the schedule data.'
+  const from = result.from?.name ?? 'your station'
+  if (result.total === 0) return `No round trips by direct train from ${from} for these dates.`
+  const n = result.matched
+  return `${n} ${n === 1 ? 'destination has' : 'destinations have'} a direct round trip from ${from}.`
+}
+
+// ---------------------------------------------------------------------------
+// The DOM part (browser only)
+// ---------------------------------------------------------------------------
+
+// mountFinder(root, { getHome, fetchJson, onSearch, today? })
+//   root       the card's container (index.html #finder)
+//   getHome()  → { stop_id, name } the validated home station
+//   fetchJson(url) → parsed JSON (throws on HTTP errors)
+//   onSearch(state, result) → logging hook
+// Returns { refresh } so the page can re-run it when the home station changes.
+export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, today = todayInNewYork() }) {
+  const doc = root.ownerDocument
+  const el = (tag, className, text) => {
+    const node = doc.createElement(tag)
+    if (className) node.className = className
+    if (text != null) node.textContent = text
+    return node
+  }
+  const state = { leave: nextFriday(today), nights: 2 }
+  const back = () => backDate(state.leave, state.nights)
+
+  // Leave / Back boxes
+  const boxes = el('div', 'trip-dates')
+  const leaveValue = el('span', 'date-value')
+  const backValue = el('span', 'date-value')
+  for (const [label, value] of [['Leave from', leaveValue], ['Back by', backValue]]) {
+    const box = el('div', 'date-box')
+    box.append(el('span', 'date-label', label), value)
+    boxes.append(box)
+  }
+
+  // The strip: one <button> per day, so it is keyboard-operable for free.
+  const strip = el('div', 'strip')
+  strip.setAttribute('role', 'group')
+  strip.setAttribute('aria-label', 'Leave date')
+  const cells = stripDays(today).map((cell) => {
+    const button = el('button', `strip-day strip-day--${cell.dayType}`)
+    button.type = 'button'
+    button.dataset.date = cell.date
+    if (cell.holiday) {
+      button.classList.add('strip-day--holiday')
+      button.title = `${cell.holiday}: holiday schedule may differ (not in our data)`
+    }
+    button.append(el('span', 'strip-letter', cell.letter), el('span', 'strip-num', String(cell.day)), el('span', 'strip-dot'))
+    button.addEventListener('click', () => {
+      state.leave = cell.date
+      render()
+    })
+    strip.append(button)
+    return { cell, button }
+  })
+
+  const legend = el('p', 'strip-legend')
+  for (const [cls, text] of [['weekday', 'Weekday'], ['saturday', 'Saturday'], ['sunday', 'Sunday'], ['holiday', 'Holiday: schedule may differ']]) {
+    const item = el('span', `legend-item legend-item--${cls}`)
+    item.append(el('span', 'strip-dot'), doc.createTextNode(text))
+    legend.append(item)
+  }
+
+  // Trip length chips + the 3+ stepper
+  const lengthLabel = el('p', 'field-label', 'Trip length')
+  const lengthRow = el('div')
+  const stepper = el('div', 'stepper')
+  const minus = el('button', 'stepper-button', '−')
+  const plus = el('button', 'stepper-button', '+')
+  const stepValue = el('span', 'stepper-value')
+  stepValue.setAttribute('aria-live', 'polite')
+  minus.type = plus.type = 'button'
+  minus.setAttribute('aria-label', 'One night fewer')
+  plus.setAttribute('aria-label', 'One night more')
+  stepper.append(minus, stepValue, plus)
+  minus.addEventListener('click', () => { state.nights = Math.max(3, state.nights - 1); render() })
+  plus.addEventListener('click', () => { state.nights = Math.min(MAX_NIGHTS, state.nights + 1); render() })
+  const lengths = chipGroup(lengthRow, {
+    options: LENGTH_OPTIONS.map((o) => ({ ...o, pressed: o.value === '2' })),
+    multi: false,
+    onChange: ([value]) => {
+      state.nights = value === '3+' ? Math.max(3, state.nights) : Number(value)
+      render()
+    },
+  })
+
+  const summary = el('p', 'finder-summary')
+  summary.setAttribute('aria-live', 'polite')
+  const holidayNote = el('p', 'answer-note')
+
+  root.replaceChildren(boxes, strip, legend, lengthLabel, lengthRow, stepper, summary, holidayNote)
+
+  let timer
+  let requestId = 0
+  function render() {
+    const b = back()
+    leaveValue.textContent = shortDate(state.leave)
+    backValue.textContent = shortDate(b)
+    for (const { cell, button } of cells) {
+      button.setAttribute('aria-pressed', cell.date === state.leave ? 'true' : 'false')
+      button.classList.toggle('strip-day--in-trip', cell.date > state.leave && cell.date <= b)
+      button.setAttribute('aria-label', dayLabel(cell, { leave: state.leave, back: b }))
+    }
+    stepper.hidden = state.nights < 3
+    stepValue.textContent = nightsLabel(state.nights)
+    const tripHolidays = cells.filter(({ cell }) => cell.holiday && cell.date >= state.leave && cell.date <= b)
+    holidayNote.textContent = tripHolidays.length > 0
+      ? `${tripHolidays.map(({ cell }) => cell.holiday).join(' and ')} ${tripHolidays.length > 1 ? 'are' : 'is'} in this trip. Holiday schedules aren't in our data; confirm on amtrak.com.`
+      : ''
+    clearTimeout(timer)
+    timer = setTimeout(search, 250) // a quick run of taps sends one request
+  }
+
+  async function search() {
+    const mine = ++requestId
+    const home = getHome()
+    const params = { from: home.stop_id, leave: state.leave, back: back() }
+    summary.textContent = 'Finding round trips…'
+    try {
+      const result = await fetchJson(`/api/weekend?${finderParams(params)}`)
+      if (mine !== requestId) return // a newer search started meanwhile
+      summary.textContent = summaryText(result)
+      onSearch({ ...params, nights: state.nights }, result)
+    } catch {
+      if (mine === requestId) summary.textContent = "Couldn't load round trips. Try again in a moment."
+    }
+  }
+
+  // Keep the chip in step when the stepper's state came from elsewhere.
+  lengths.set([state.nights >= 3 ? '3+' : String(state.nights)])
+  render()
+  return { refresh: render, state }
+}

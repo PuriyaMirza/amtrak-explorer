@@ -80,6 +80,16 @@
     <p id="map-status" class="status" hidden></p>
   </section>
 
+  <section class="card">
+    <div class="card-head">
+      <span class="card-num">04</span>
+      <h2 class="card-title">Weekend finder</h2>
+      <p class="card-desc">Pick when you leave and how long you stay: every place with a direct train there and back.</p>
+    </div>
+    <hr class="rule">
+    <div id="finder" class="finder"></div>
+  </section>
+
   <footer class="credit">
     Header photo: Moynihan Train Hall, by D. Benjamin Miller,
     <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="license noopener" target="_blank">CC0</a>, via
@@ -139,6 +149,7 @@
           homeStation = saveHomeStation(localStorage, stationFromSearchRow(row))
           homeButton.textContent = homeStation.name
           stationMap?.setHome(homeStation.stop_id)
+          finder?.refresh()
           setPickerOpen(false)
           homeButton.focus()
           logEvent('home_station', {
@@ -412,6 +423,34 @@
         startMap()
       }
     }, { rootMargin: '300px' }).observe(mapEl)
+
+    // ---- Weekend finder (04) ----
+    // finder.js builds the date strip and trip-length chips; this wires it to
+    // /api/weekend and the event log. Only our own values go in the URL: two
+    // dates finder.js computed and the validated home stop_id.
+    let finder = null
+    import('./finder.js').then(({ mountFinder }) => {
+      finder = mountFinder(document.getElementById('finder'), {
+        getHome: () => homeStation,
+        fetchJson: async (url) => {
+          const res = await fetch(url)
+          const data = await res.json().catch(() => ({}))
+          if (!res.ok) throw new Error(data.error || `Finder failed (${res.status})`)
+          return data
+        },
+        onSearch: (params, result) => {
+          logEvent('finder', {
+            target_type: 'station',
+            target_id: params.from,
+            result_group: 'finder',
+            metadata: { out: params.leave, back: params.back, nights: params.nights,
+              matched: result.matched ?? null, total: result.total ?? null },
+          })
+        },
+      })
+    }).catch(() => {
+      document.getElementById('finder').textContent = "The weekend finder couldn't load. Search still works."
+    })
 
     // ---- Natural-language ask ----
     // Posts the question to our own serverless function. That function holds

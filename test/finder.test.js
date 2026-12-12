@@ -1,0 +1,57 @@
+// Tests the pure half of finder.js (PRD §7.1 B5). The DOM half is checked in a browser.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { nextFriday, backDate, stripDays, dayLabel, shortDate, finderParams,
+  summaryText, nightsLabel, STRIP_DAYS } from '../finder.js'
+
+test('nextFriday: today counts, otherwise the coming Friday', () => {
+  assert.equal(nextFriday('2026-12-18'), '2026-12-18') // a Friday
+  assert.equal(nextFriday('2026-12-12'), '2026-12-18') // Saturday
+  assert.equal(nextFriday('2026-12-19'), '2026-12-25')
+})
+
+test('backDate: leave + nights, across a year end', () => {
+  assert.equal(backDate('2026-12-18', 0), '2026-12-18')
+  assert.equal(backDate('2026-12-30', 3), '2027-01-02')
+})
+
+test('stripDays: 14 days, letters, day types and holiday names', () => {
+  const days = stripDays('2026-12-20')
+  assert.equal(days.length, STRIP_DAYS)
+  assert.deepEqual(days.slice(0, 7).map((d) => d.letter).join(''), 'SMTWTFS')
+  assert.equal(days[0].dayType, 'sunday')
+  assert.equal(days[1].dayType, 'weekday')
+  assert.equal(days[6].dayType, 'saturday')
+  assert.equal(days.find((d) => d.date === '2026-12-25').holiday, 'Christmas Day')
+  assert.equal(days.find((d) => d.date === '2027-01-01').holiday, "New Year's Day")
+  assert.equal(days.filter((d) => d.holiday).length, 2)
+})
+
+test('dayLabel: leave date, trip days and the holiday caveat for screen readers', () => {
+  const [, , , , , christmas, sat] = stripDays('2026-12-20')
+  const range = { leave: '2026-12-25', back: '2026-12-27' }
+  assert.equal(dayLabel(christmas, range), 'Friday, December 25, leave date, Christmas Day, holiday schedule may differ')
+  assert.equal(dayLabel(sat, range), 'Saturday, December 26, during the trip')
+})
+
+test('shortDate and nightsLabel', () => {
+  assert.equal(shortDate('2026-12-18'), 'Fri, Dec 18')
+  assert.deepEqual([0, 1, 2, 5].map(nightsLabel), ['Day trip', '1 night', '2 nights', '5 nights'])
+})
+
+test('finderParams: only out, back and from, URL-encoded', () => {
+  assert.equal(finderParams({ from: 'NYP', leave: '2026-12-18', back: '2026-12-20' }),
+    'out=2026-12-18&back=2026-12-20&from=NYP')
+  assert.equal(finderParams({ from: 'a&b=c', leave: 'x', back: 'y' }), 'out=x&back=y&from=a%26b%3Dc')
+})
+
+test('summaryText: matched count, singular, zero and outside the feed', () => {
+  const from = { stop_id: 'NYP', name: 'New York Penn Station' }
+  assert.equal(summaryText({ from, total: 191, matched: 51 }),
+    '51 destinations have a direct round trip from New York Penn Station.')
+  assert.equal(summaryText({ from, total: 1, matched: 1 }),
+    '1 destination has a direct round trip from New York Penn Station.')
+  assert.match(summaryText({ from, total: 0, matched: 0 }), /^No round trips/)
+  assert.equal(summaryText({ outsideFeed: true, notes: ['Outside the data.'] }), 'Outside the data.')
+  assert.equal(summaryText(null), '')
+})
