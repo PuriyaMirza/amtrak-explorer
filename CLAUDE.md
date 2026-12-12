@@ -95,6 +95,9 @@ map.js              the station map (card 03): MapLibre GL JS 6.13.0 (ES module,
                     cluster tap → its stations as <details> dropdowns, each loading the
                     same preview when opened, + Zoom in. Popups built with textContent +
                     setDOMContent (never HTML). previewModel()/stationsGeoJSON() pure/tested
+chips.js            createChip / chipGroup (multi or single select) — the on/off <button>s for
+                    filters (PRD §7.1 B0). Labels via textContent, never HTML. Styles: .chip,
+                    .chip-row and the pill tones (.pill--soft/--highlight/--accent/--dark)
 home-station.js     DEFAULT_HOME_STATION (NYP) + load/saveHomeStation(localStorage) for
                     the picker; shared by browser and ask-core.js (pure; unit-tested)
 tool-labels.js      formatToolCall(call) — one-line label per toolCalls entry, shown
@@ -473,8 +476,8 @@ blocked on having enough data to say anything honest.
       interviewer to attack the sample size instead of the thinking.
 - [ ] **Next phase: browse screen growth.** Specced 2026-12-12 as **PRD §7.1 v2** (every card
       of the Stamp blues Figma sheet, built against the data we actually have). Started before
-      write-up D. Done so far: **Map** (card 03) and **B3** destination header. Next, one PR each:
-      B0 Chip/Pill → B4 Weekend finder engine (`/api/weekend`, all destinations at once) →
+      write-up D. Done so far: **Map** (card 03), **B3** destination header, **B0** Chip + Pill. Next, one PR each:
+      B4 Weekend finder engine (`/api/weekend`, all destinations at once) →
       B5 travel window → B1 trip cards → B6 filters + empty state → B8 regions → B2 overnight
       timeline → B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
       **regions yes** (hand-curated `station_regions` table, + West), **holiday ring yes**

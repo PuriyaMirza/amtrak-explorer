@@ -116,6 +116,26 @@ code { background: var(--surface-3); padding: 1px 5px; border-radius: 4px; font-
   display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
   background: rgba(255, 255, 255, 0.35); color: var(--sky-ink); border: 1.5px solid var(--sky-line); vertical-align: 1px;
 }
+/* Pill tones (Figma sheet 09, "Pill · Tone="). Plain .pill stays the sky outline. */
+.pill--soft { background: var(--surface-3); border-color: var(--surface-3); color: var(--surface-1); }
+.pill--highlight { background: var(--accent-1); border-color: var(--accent-1); color: var(--surface-1); }
+.pill--accent { background: transparent; border-color: var(--surface-2); color: var(--surface-2); }
+.pill--dark { background: var(--surface-1); border-color: var(--surface-1); color: var(--surface-4); }
+
+/* Chip (Figma sheet 09, "Chip · State=Default | Selected"): an on/off <button>.
+   aria-pressed carries the state, so screen readers hear "pressed"; the check mark
+   shows it without relying on colour. 44 px tall: Apple's minimum tap target. */
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  font: inherit; font-size: 13px; font-weight: 500; line-height: 1.2; min-height: 44px; padding: 0 14px;
+  border-radius: 999px; border: 1.5px solid var(--sky-line); background: rgba(255, 255, 255, 0.55);
+  color: var(--surface-1); cursor: pointer;
+}
+.chip:hover { border-color: var(--surface-2); }
+.chip:focus-visible { outline: 3px solid var(--surface-2); outline-offset: 2px; }
+.chip[aria-pressed="true"] { background: var(--surface-2); border-color: var(--surface-2); color: var(--surface-4); font-weight: 700; }
+.chip[aria-pressed="true"]::before { content: '✓ '; }
+.chip:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* What the model looked up: aqua callout with an indigo bar (Figma card 05 note). */
 .lookups {
