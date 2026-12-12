@@ -471,14 +471,17 @@ blocked on having enough data to say anything honest.
       "here's the event schema I designed and the questions it answers" rather
       than conclusions from 30 data points — a small sample invites an
       interviewer to attack the sample size instead of the thinking.
-- [ ] **Next phase: browse screen growth** (committed, not yet specced; see
-      `docs/PRD.md` §7). Order and details get decided when this phase ships:
-      - **Filters** on the browse screen: time of day, route
-      - **Map**: station pins from `stops.stop_lat`/`stop_lon`
-      - **Weekend finder**: pick a weekend, see destinations with Fri-out/Sun-back
-        pairs. Reuses `planWeekend` through a **plain `/api/` endpoint** (no AI in the
-        path); `schedule.js` and `weekend.js` return plain data on purpose, so the
-        endpoint is a thin handler like `api/search.js`.
+- [ ] **Next phase: browse screen growth.** Specced 2026-12-12 as **PRD §7.1 v2** (every card
+      of the Stamp blues Figma sheet, built against the data we actually have). Started before
+      write-up D. Done so far: **Map** (card 03) and **B3** destination header. Next, one PR each:
+      B0 Chip/Pill → B4 Weekend finder engine (`/api/weekend`, all destinations at once) →
+      B5 travel window → B1 trip cards → B6 filters + empty state → B8 regions → B2 overnight
+      timeline → B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
+      **regions yes** (hand-curated `station_regions` table, + West), **holiday ring yes**
+      (computed US federal holidays, "schedule may differ"), **freshness = load date only**
+      (`feed_info` row, no refresh pipeline), **no sleeper pill**. Still no AI in the browse
+      path; the prompt stays v6. `schedule.js` and `weekend.js` return plain data so each
+      endpoint is a thin handler like `api/search.js`.
 
 ### Parked ideas
 - **Weather tool** — another tool alongside the three above. Use

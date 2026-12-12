@@ -3,7 +3,11 @@
 Written 2026-10-30, right after prompt v6 merged (PR #22, eval 42/42). Read this first, then
 `CLAUDE.md` (how to work, architecture, eval history) and `docs/PRD.md` (decisions, §7 browse).
 
-**The next session is write-up #1 (roadmap D): the eval methodology.** It is Puriya's to write
+**Update 2026-12-12:** the browse components from the Stamp blues Figma sheet come first now
+(`docs/PRD.md` §7.1 v2: nine steps, one PR each; step 1, this spec, is done). The next session
+is **B0, Chip + Pill**. The write-up section below still holds and waits until after that phase.
+
+**Write-up #1 (roadmap D): the eval methodology.** It is Puriya's to write
 (PRD D12). See "Next session" below for what Claude does and doesn't do.
 
 ## Where things stand
@@ -105,9 +109,9 @@ build; the write-up proves you can think about quality and measurement.
 | Item | Size (guess) | Notes |
 |---|---|---|
 | **Structural eval checks** | 1 session | Rewrite schedule cases to assert tool inputs where possible. Feeds the write-up's last section. |
-| **Weekend finder → B1 → B2** | 2–4 sessions | PRD §7 / §7.1: `/api/weekend` over `planWeekend`, then the trip option card (B1), then the overnight timeline (B2, needs `tripStops`). |
+| **Stamp blues components (PRD §7.1 v2)** | 8 PRs | B0 → B4 → B5 → B1 → B6 → B8 → B2 → B9. Next: B0 Chip + Pill. |
 | **Count-headline wording** | Small + eval run | Only if it recurs (see below). Would be prompt v7. |
-| **B3 open question 1: route distance** | Small | Check whether `stop_times.shape_dist_traveled` is populated in Neon before adding a 4th-tile distance. |
+| **Route distance** | Resolved | No `shape_dist_traveled` in Neon (checked 2026-12-12). PRD §7.1 v2 B9: an "est., station to station" tile instead. |
 | **Inert RLS on `events`** | Decision | Drop or keep (zero policies; functions connect as owner). |
 
 ## Open items

@@ -159,120 +159,198 @@ Design implication for this phase: keep `schedule.js` and `planWeekend` free of 
 
 ### 7.1 Browse components from the Stamp blues sheet
 
-**Added 2026-10-28, approved by Puriya.** Source: Figma file `z1KG6ozWc2BW0Eg6SqX5QK`, frame
-`213:555` ("Proposed components · Stamp blues"). That sheet was drawn for the old
-`amtrak-trip-planner` M3–M5 plan (static JSON, fare log), so most of it can't be backed by this
-repo's data. PR #15 built none of its components. Three of them fit today's data once the parts
-the data can't support are removed. Each gets built against what the data actually has, not the mockup.
+Source: Figma file `z1KG6ozWc2BW0Eg6SqX5QK`, frame `213:555` ("Proposed components · Stamp
+blues"). The sheet was drawn for the old `amtrak-trip-planner` M3–M5 plan (static JSON, fare log),
+so parts of it can't be backed by this repo's data. Each component is built against what the data
+actually has, not against the mockup.
 
-| Sheet # | Component | Kept | Dropped (no data) |
+**History.** v1 (2026-10-28) kept three cards (03, 05, 07) and dropped the rest. **v2 (2026-12-12,
+Puriya):** build the closest honest version of every card, with these decisions:
+
+| Decision (2026-12-12) | Answer |
+|---|---|
+| Fares (sheet 04, 06; fare chips and pills) | **No.** Not built. Amtrak.com stays the place for prices |
+| Regions (sheet 02, 07) | **Yes.** Hand-curated station → region table, plus a **West** region the sheet lacks |
+| Holiday marker (sheet 01) | **Yes.** A computed list of US federal holidays, marked "schedule may differ" |
+| Data freshness (sheet 08) | **Load date only.** No automatic refresh pipeline |
+| "Sleeper available" pill (sheet 05) | **No** |
+
+#### Data checked 2026-12-12 (live Neon)
+
+- `stop_times` has **no `shape_dist_traveled`** and there is no `shapes` table, so there is no real
+  route distance (closes v1 open question 1).
+- Summing straight segments between consecutive stops gives NYP → PHL **85.6 mi** (the most-stops
+  trip, 7 hops) against Amtrak's published 91 mi, and NYP → WAS 209 mi against 225: about **6–7% low**.
+- No `calendar_dates` (no holidays), no fares, no regions or states on `stops`, no record of the
+  load date. The calendar has 392 service ids covering 2026-09-06 to 2027-09-06.
+- 49 train routes (`route_type = 2`), Acela among them. Four time zones on `stops`.
+
+#### What gets built, card by card
+
+| Sheet | Card | Built | Dropped, and why |
 |---|---|---|---|
-| 03 | Trip option card | Out/back legs, train numbers, durations, hours at destination, Amtrak link | Fare range and "last seen" pill, `$$` price tier |
-| 05 | Overnight leg timeline | Stop list with times, +N day badge, hours-lost note, duration pill | "Sleeper available" pill |
-| 07 | Destination detail header | Station name and id, fastest and median duration, trains per day, routes, Amtrak link | Region label ("MID-ATLANTIC"), route distance (unless the open question below says yes), "Show on map" (until the Map ships) |
+| 01 | Travel window & trip length | Two-week date strip from today, leave date, trip-length chips (Day trip, 1 night, 2 nights, 3+ nights) that set the back date, day-type dot, holiday ring, "N timetables in this window" | Searching several leave dates at once (scope; later) |
+| 02 | Smart filters | Skip Acela, No overnight, regions (8 chips), depart after / back before, min hours at destination, max one-way time, "N of M destinations match", Reset | Max fare (no fares) |
+| 03 | Trip option card (B1) | Destination and route pill, OUT and BACK legs, hours at destination + bar, "Check fares on Amtrak.com →" | `$$` tier, "Seen $38–62" pill (no fares) |
+| 04 | Fare provenance | — | Whole card (no fares) |
+| 05 | Overnight leg timeline (B2) | Stops with times, `+N day` pill, Eastern-time note, duration pill, hours-lost note | "Sleeper available" (decision) |
+| 06 | Quick fare log | — | Whole card (no fares) |
+| 07 | Destination header (B3, built) | Adds the region eyebrow ("MID-ATLANTIC · PA"), Show on map, est. distance tile | — |
+| 08 | Freshness & empty state | "Schedule data loaded <date> · covers <start>–<end>", feed-ending warning, "0 trips · try one change" | Weekly-refresh line and "Stale" pill (no pipeline) |
+| 09 | Chip, Pill | CSS components used by everything above | — |
 
-Not taken from the sheet, and why: 01 travel window (holiday dots need `calendar_dates`),
-02 smart filters (regions; the time/route filters above already cover the rest), 04 fare
-provenance and 06 fare log (no fares), 08 data freshness (no static rebuild to date).
+The browse cards 01, 02, 03 and 08 together make the **Weekend finder** (§7): a new page card
+"04 Weekend finder" under the Map.
 
-**Rules for all three**
-- **No AI in the path.** Plain `/api/` endpoints over `schedule.js` / `weekend.js`, thin like
-  `api/search.js`. No new query logic inside an endpoint.
-- **Times are Eastern.** Show "ET" on every time. A stop whose `stops.stop_timezone` is not
-  `America/New_York` gets a visible "times shown in Eastern" note (Figma 05 shows Chicago at
-  "9:45a" with no zone, which would be wrong).
-- **Holiday caveat** on every card that shows a schedule: one footnote line, the same wording as `schedule.js`.
-- **Escape everything.** Every value from the database (`stop_name`, `route_long_name`, train
-  numbers) goes through `escapeHtml` before reaching `innerHTML` or a `data-*` attribute. This
-  also closes the open "unescaped DB text in search results" item for the browse screen.
-- **Stamp blues tokens only** (`--surface-1..4`, `--accent-1..2`, Chip, Pill); no new colours.
-- **Ask-box answers are unchanged.** These are browse-screen components. Prompt stays v5, no eval run needed.
+#### Rules for all of them
+- **No AI in the path.** Plain `/api/` endpoints, thin like `api/search.js`. New query logic goes in
+  `schedule.js` (or a module built on it), never inside an endpoint. Prompt stays v6; no eval run.
+- **Every request value is validated before use** (prompt-injection and SQL hygiene, even with no
+  model in the path): dates `YYYY-MM-DD` inside the feed window, times `HH:MM`, numbers clamped to
+  the slider ranges, region ids from the fixed list, home station through `resolveHomeStation`.
+  Unknown fields are ignored (copied field by field, never spread), as in `runTool`.
+- **Times are Eastern.** Show "ET". A stop whose `stop_timezone` is not `America/New_York` gets a
+  visible "times shown in Eastern" note.
+- **Holiday caveat** on every card that shows a schedule (same wording as `schedule.js`).
+- **Escape everything** from the database (`escapeHtml` before `innerHTML` / `data-*`, or `textContent`).
+- **Theme tokens only** (Stamp blues + the sky theme from PR #26). No new colours.
+- **Render tests lift the render function out of `index.html`**, as `test/render-answer.test.js` does.
+  Fixture tests only, no network.
+- **Logging:** a finder search logs a new browser event type `finder` (`metadata` = the validated
+  filters and result count; `api/log.js` whitelist gets `finder`). Opening a trip card or timeline
+  logs `click` with `result_group = 'finder'`.
+
+#### B0: Chip and Pill (sheet 09)
+- `.chip` (Default / Selected, a real `<button aria-pressed>`, 44 px min tap height) and `.pill`
+  (Soft / Highlight / Accent / Dark) in `styles.css`. Existing route pills in B3 and the map popup move onto `.pill`.
+- Acceptance: keyboard toggles a chip; selected state is visible without colour alone (border/weight).
+
+#### B4: Weekend finder engine
+The one real piece of new back-end work. Today `planWeekend` answers one destination; the finder
+needs every destination from the home station at once. Calling `planWeekend` once per destination
+would be 100+ queries from NYP.
+- `findDirectTrainsFrom(sql, { from, date, today })` in `schedule.js`: one fixed query, every direct
+  train from `from` on the physical `date` to **any** station (same service-day rule, pickup/drop-off
+  rules and `arriveDayOffset` as `findDirectTrains`). And the reverse, `findDirectTrainsTo` (any → `from`).
+- `weekend.js`: lift the existing pairing into a pure `pairLegs(outbound, inbound, opts)` so
+  `planWeekend` and the finder share it. New `planWeekendAll(sql, { from, outDate, returnDate, filters })`
+  → `{ destinations: [{ station, region[], best pair, pairCount }], total, matched, notes }`.
+- Filters applied in JS on plain data: `skipAcela` (route name), `noOvernight` (`arriveDayOffset > 0`
+  on either leg), `regions` (any match), `departAfter`, `backBefore` (return arrival, day offset
+  included), `minHoursAtDestination`, `maxOneWayMinutes`.
+- `GET /api/weekend?out=&back=&…filters` → `planWeekendAll`. Edge-cached briefly (results only change with the feed).
+- Acceptance: for 3 destinations from NYP, `planWeekendAll` returns the same best pair and hours as
+  `planWeekend` (test with fixture rows; one live spot check on the preview noted in the PR). Query
+  time on the preview logged in the PR (target: under 1 s from NYP, a guess).
+
+#### B5: Travel window (sheet 01)
+- Strip of 14 days from today (New York date), two rows. Tap = leave date. Trip-length chips set the
+  back date: Day trip = same day, 1 night = +1, 2 nights = +2, 3+ nights = +3 (and a stepper for more).
+  "Leave from / Back by" boxes show the resolved dates.
+- Dot per day by **day type**: weekday, Saturday, Sunday. A **ring** marks a US federal holiday
+  (`holidays.js`: pure `usFederalHolidays(year)`, observed-date rules, unit-tested; the feed window
+  holds 13 of them, Labor Day at both ends). Tooltip/legend: "Holiday: schedule may differ; holiday timetables aren't in our data."
+- "N timetables in this window": dates whose set of active `service_id`s is identical share a
+  timetable. `calendarPatterns(sql, { start, days })` (fixed SQL over `calendar`, a good
+  `array_agg` / `GROUP BY` exercise) → `[{ date, patternId }]`. `GET /api/calendar?start=&days=`.
+- Dates outside the feed are disabled, with the `outsideFeed` note.
+
+#### B6: Smart filters + empty state (sheets 02, 08b)
+- Controls from the B4 filter list. Sliders: depart after / back before 0–24 h (two thumbs, 15-min
+  steps), min hours 0–24, max one-way 1–10 h. Region chips (B8). "N of M destinations match" + Reset.
+- Filters change → one `/api/weekend` request (debounced ~300 ms). Filter state lives in the URL
+  query string, so a view can be shared and reloaded.
+- **Empty state:** when 0 destinations match, re-run with each single filter loosened (one at a time,
+  in JS on the result already fetched with filters off), and show the 3 changes that unlock the most
+  destinations as chips ("Max travel 5h +12"). Tapping one applies it. No extra request.
+- Acceptance: empty-state suggestions are correct on a fixture (test); every slider is keyboard-operable.
 
 #### B1: Trip option card (sheet 03)
-
-Depends on the Weekend finder endpoint (`/api/weekend` → `planWeekend`), so it ships with or right after it.
-
-- One card per `planWeekend` pair: destination name, route pill, an **OUT** row and a **BACK** row
-  (date, `depart → arrive`, train number and route, duration, `+1 day` pill when
-  `arriveDayOffset > 0`), then "Time in <city>" with `hoursAtDestination` and a bar
-  (scale 0 → longest stay in the result set).
-- `hoursAtDestination` is taken from `planWeekend` as is and **never recomputed in the browser**
-  (it already handles overnight outbounds and DST).
-- Button: "Check fares on Amtrak.com →" linking to `https://www.amtrak.com/` (see open question 2).
-- `planWeekend` `notes` (resolved dates, DST) render as small text under the card list.
-
-Acceptance criteria
-- A known pair (verified with a direct SQL check, noted in the test) renders the same trains,
-  times and hours as `planWeekend` returns.
-- An overnight outbound shows `+1 day`, and its hours match `planWeekend` exactly.
-- A `stop_name` containing `<img onerror>` renders as text (test).
-- `npm test` passes. Render tests lift the render function out of `index.html`, as
-  `test/render-answer.test.js` does.
+- One card per finder destination (best pair): destination name, region/route pill, an **OUT** and a
+  **BACK** row (date, `depart → arrive` ET, train number and route, duration, `+1 day` pill when
+  `arriveDayOffset > 0`), then "Time in <city>" with `hoursAtDestination` and a bar (0 → longest stay
+  in the result set). "More times (N)" expands the other pairs.
+- `hoursAtDestination` comes from `pairLegs` as is, **never recomputed in the browser**.
+- Button: "Check fares on Amtrak.com →" to `https://www.amtrak.com/` (no deep-link format is documented).
+- `notes` (resolved dates, DST) as small text under the list.
+- Acceptance: as v1 (same trains and hours as `planWeekend`; overnight `+1 day`; `<img onerror>` stop name renders as text).
 
 #### B2: Overnight leg timeline (sheet 05)
+As v1, minus the sleeper pill:
+- `tripStops(sql, { tripId, serviceDate, from, to })` in `schedule.js` → `[{ stopId, name, time, dayOffset, timezone }]`;
+  `findDirectTrains` / `findDirectTrainsFrom` expose `tripId` + `serviceDate` (additive; check the eval scorer ignores it).
+- Opens from a B1 leg. Full rows for origin and destination, smaller rows between; >8 intermediate
+  stops collapse to "N more stops". `+N day` pill on the first stop past midnight; duration pill.
+- Next-day arrival in a B1 card: "Arrives next day. Time in <city> is <hoursAtDestination>."
+- Acceptance: Lake Shore Limited NYP → CHI fixture (order, `+1 day`, Eastern note); train 66 fixture
+  (offsets from the physical departure day).
 
-Needs one new fixed query: the stops of one trip between two stations.
+#### B8: Regions (sheets 02, 07)
+- Table `station_regions(stop_id text primary key references stops, state text not null, region text not null)`,
+  seeded by `sql/002_station_regions.sql`. A one-off script (`scripts/build-regions.js`, not run by
+  the app) assigns each train station a state from its coordinates using a public-domain state
+  boundary file, writes the seed, and lists anything it couldn't place for hand review. Puriya
+  reviews the seed diff before it is applied. A table rather than a JS file, so regions can be joined
+  in SQL (the learning goal).
+- Proposed regions (Puriya to confirm in the B8 PR):
 
-- `tripStops(sql, { tripId, from, to })` in `schedule.js`: rows of `stop_times` for that trip
-  with `stop_sequence` between the boarding and alighting stops, joined to `stops`
-  (`stop_name`, `stop_timezone`). Returns plain data: `[{ stopId, name, time, dayOffset, timezone }]`.
-  `dayOffset` uses the same service-day rule as `findDirectTrains` (offset counted from the
-  physical departure day, not the service day; see CLAUDE.md "service day vs physical day").
-- `findDirectTrains` must expose `tripId` (and its service date) on each train so the UI can ask
-  for the stops. This is an additive field and doesn't affect the ask box's tool output contract.
-  Check that the eval scorer ignores it.
-- UI: expands from a B1 leg or a search result. Shows origin and destination with full times,
-  intermediate stops as smaller rows, and a `+N day` pill on the first stop past midnight.
-  More than 8 intermediate stops collapse to "N more stops".
-- When the leg is part of a B1 card and arrives the next day, show a note: "Arrives next
-  day. Time in <city> is <hoursAtDestination>." The number comes from `planWeekend`.
+  | Region | States |
+  |---|---|
+  | Northeast Corridor | **Derived, not stored:** any station served by Acela or Northeast Regional |
+  | New England | ME, NH, VT, MA, RI, CT |
+  | Upstate NY | NY, except the NYC-area stations below |
+  | Mid-Atlantic | NJ, PA, DE, MD, DC + NYP, Yonkers, New Rochelle, Croton-Harmon |
+  | South | VA, WV, NC, SC, GA, FL, AL, MS, LA, TN, KY, AR, TX, OK |
+  | Midwest | OH, MI, IN, IL, WI, MN, IA, MO, KS, NE, ND, SD |
+  | West (new) | MT, ID, WY, CO, NM, AZ, UT, NV, CA, OR, WA |
+  | Canada | stations outside the US |
 
-Acceptance criteria
-- Lake Shore Limited (NYP → CHI) fixture: stop order matches `stop_sequence`, Chicago shows `+1 day`,
-  and the "times shown in Eastern" note appears.
-- Train 66 fixture (service day ≠ physical day): offsets are counted from the physical departure day.
-- Fixture tests only, no network. Escaping test as in B1.
+- `listStations` and `destinationSummary` return `state` and `regions[]`. B3 shows the eyebrow
+  "<REGION> · <STATE>" (Northeast Corridor not used as the eyebrow).
+- Acceptance: every train station in `listStations` has a row (test against a fixture + a live count
+  check in the PR); NYP is Mid-Atlantic + Northeast Corridor.
+
+#### B9: Data freshness + B3 extras (sheets 08a, 07)
+- Table `feed_info(id int primary key check (id = 1), loaded_on date not null, source text not null, note text)`:
+  one hand-written row. The feed's start/end come from `calendar` (min/max), not typed in.
+  `GET /api/feed` (edge-cached a day). Line in the footer and the finder: "Schedule data: Amtrak GTFS,
+  loaded <loaded_on> · covers Sep 6, 2026 – Sep 6, 2027". Within 30 days of the end: a warning
+  pill "Feed ends <date>". No "refreshed weekly" claim.
+- B3 extras: **Show on map** (scrolls to the map card, flies to the station, opens its preview).
+  **Distance tile:** "~86 mi" with the label "est., station to station" (sum of straight segments
+  between consecutive stops on the most-stops train; runs ~6–7% under Amtrak's published miles, so
+  it is never called "route distance"). See open question 2.
+
+#### Order and size (guesses)
+
+| Step | PR | Size |
+|---|---|---|
+| 1 | This spec (PRD §7.1 v2, CLAUDE.md, HANDOFF) | done here |
+| 2 | B0 Chip + Pill | small |
+| 3 | B4 finder engine + `/api/weekend` (no UI) | medium |
+| 4 | B5 travel window + card "04 Weekend finder" shell | medium |
+| 5 | B1 trip option cards | small–medium |
+| 6 | B6 filters + empty state | medium |
+| 7 | B8 regions (seed, chips, B3 eyebrow) | medium |
+| 8 | B2 overnight timeline | medium |
+| 9 | B9 freshness + B3 extras | small |
+
+B3 (destination header, built 2026-10-28) keeps its v1 notes below.
 
 #### B3: Destination detail header (sheet 07)
 
-**Built 2026-10-28** (PR "B3: destination header"). Declared deviations from the spec below:
-- Lives in a new `destination.js` (like `weekend.js`: no SQL of its own, built on
-  `findDirectTrains`), not inside `schedule.js`. Endpoint `GET /api/destination?to=&from=&date=`.
-- Open question 1 → 4 tiles without distance: fastest, median, trains that day, and first – last
-  departure (ET). Distance stays parked until someone checks `shape_dist_traveled` in Neon.
-- Open question 3 → opens on a station click in the search results, below the search box.
-- `to` must be a stop_id (no free text); `from` goes through `resolveHomeStation`.
-- Station names use our display names (`stationName`: "New York Penn Station", not the feed's
-  "Ny Moynihan Train Hall At Penn Station").
-- Not checked here: acceptance criterion 1 ("matches a direct SQL count") needs the live
-  database. Check on the preview: NYP → PHL trains per day vs `find_trains` in the ask box.
+**Built 2026-10-28** (PR #23). `destination.js` (no SQL of its own, built on `findDirectTrains`'
+full list before the 12/20 cap), `GET /api/destination?to=&from=&date=`. Four tiles: fastest, median,
+trains that day, first – last departure (ET). Opens on a station click in Search and in map popups.
+`to` must be a stop_id; `from` goes through `resolveHomeStation` (invalid → NYP). Station names use
+our display names. Not checked: "matches a direct SQL count" needs the live database (check NYP → PHL
+on the preview). v2 additions are in B8 and B9.
 
-- `destinationSummary(sql, { from, to, date })` in `schedule.js`, built on `findDirectTrains`'
-  **full** train list before the 12/20 cap (the cap would make "trains per day" and "median" wrong
-  on busy pairs). Returns `{ station, fastest, median, trainsPerDay, routes, date }`.
-- `from` defaults to the browser's home station, validated through `resolveHomeStation`
-  (never echoed raw), the same guard the ask box uses.
-- UI: station name, `stop_id`, four stat tiles (fastest, median, trains/day for the date, plus a
-  fourth tile from open question 1 or a 3-tile layout), route pills, "Amtrak.com →" button.
-  The tiles state the date they describe.
-
-Acceptance criteria
-- For NYP → PHL on a fixed date, `trainsPerDay` and `fastest` match a direct SQL count/min (noted in the test).
-- Median is correct for odd and even train counts (unit test).
-- An invalid `from` falls back to NYP (test, mirroring `test/home-station.test.js`).
-
-#### Order and size
-
-Suggested order: **B3 → B1 → B2**. B3 needs only one new function and a thin endpoint, so it's
-the smallest. B1 rides on the Weekend finder endpoint. B2 needs the only new SQL. One PR each.
-Size is a guess: B3 small, B1 small-to-medium, B2 medium.
-
-#### Open questions (decide before building)
-1. **Route distance (sheet 07's 4th tile).** Does the loaded feed have
-   `stop_times.shape_dist_traveled` populated? Not verified. If not, use a 3-tile layout or show
-   "earliest / latest departure" instead. Don't compute straight-line distance and label it route distance.
-2. **Amtrak deep link.** Sheet 03 implies a prefilled booking link. Its URL format isn't
-   verified and could change without notice. Default to the plain homepage link unless a
-   documented format is found.
-3. **Where B3 lives.** Click-through from a search result or a map pin? The Map isn't specced
-   yet; a search-result click is the default.
+#### Open questions (decide before the PR that needs them)
+1. **Load date (B9).** When was the GTFS feed downloaded from Amtrak? The Neon project was created
+   2026-10-11 (data restored from Supabase), so the original load was earlier. If nobody knows,
+   the line says "copied to this database Oct 11, 2026" rather than guessing.
+2. **Distance tile (B9).** Ship "~86 mi est., station to station", or keep the current four tiles?
+   (Recommendation: ship it with that label; the 6–7% gap is stated in the tooltip.)
+3. **State boundary file (B8).** Which public-domain source (US Census cartographic boundaries is
+   the default)? Fetched once by the script, never at runtime.
