@@ -59,11 +59,11 @@ export const STATION_ALIASES = {
   },
 }
 
-const TIMEZONE_NOTE =
+export const TIMEZONE_NOTE =
   'All times are US Eastern time at every station, exactly as the schedule data gives them ' +
   '(not the station\'s local clock), so a Chicago or Los Angeles departure is also shown in Eastern time.'
 
-const HOLIDAY_NOTE =
+export const HOLIDAY_NOTE =
   'Holiday schedules are not modelled (the data has no holiday exceptions); confirm on amtrak.com.'
 
 // ---------------------------------------------------------------------------
@@ -204,6 +204,79 @@ export async function findStationById(sql, id) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9]{1,10}$/.test(id)) return null
   const rows = await sql`select stop_id, stop_name from stops where upper(stop_id) = upper(${id}) limit 1`
   return rows[0] ? { stop_id: rows[0].stop_id, name: rows[0].stop_name } : null
+}
+
+// ---------------------------------------------------------------------------
+// From raw leg rows to the trains that really run on one physical date
+// ---------------------------------------------------------------------------
+
+// legsToTrains(legs, { requested, after?, before?, route? })
+//
+// The heart of findDirectTrains, shared with findDirectTrainsAll. `legs` are rows
+// shaped like the legs query's output (dep_secs, arr_secs, can_board, can_alight,
+// the calendar's weekday flags and start/end dates). `requested` is the physical
+// date (a UTC-midnight Date); `after` / `before` are minutes after midnight.
+//
+// Returns { trains, restricted, startedEarlierDay }:
+//   trains      the usable trains on that date, sorted by departure, deduped
+//   restricted  legs that can't be used (no boarding / no getting off), any date
+//   startedEarlierDay  how many trains started their trip the evening before
+export function legsToTrains(legs, { requested, after = null, before = null, route = null }) {
+  const routeFilter = route ? route.toLowerCase() : null
+  const seen = new Set()
+  const trains = []
+  const restricted = []
+  let startedEarlierDay = 0
+
+  for (const leg of legs) {
+    const dep = Number(leg.dep_secs)
+    const arr = Number(leg.arr_secs)
+    if (routeFilter && !String(leg.route).toLowerCase().includes(routeFilter)) continue
+    if (!leg.can_board || !leg.can_alight) {
+      restricted.push(leg)
+      continue
+    }
+
+    // The service-day rule from the top of this file.
+    const wholeDays = Math.floor(dep / SECONDS_PER_DAY)
+    const serviceDate = addDays(requested, -wholeDays)
+    const serviceYmd = toYmdInt(serviceDate)
+    if (serviceYmd < Number(leg.start_date) || serviceYmd > Number(leg.end_date)) continue
+    if (Number(leg[WEEKDAYS[serviceDate.getUTCDay()]]) !== 1) continue
+
+    const departSecs = dep - wholeDays * SECONDS_PER_DAY
+    const arriveSecs = arr - wholeDays * SECONDS_PER_DAY
+    const departMinutes = Math.floor(departSecs / 60)
+    if (after !== null && departMinutes < after) continue
+    if (before !== null && departMinutes > before) continue
+
+    // The same train can appear twice when two calendar windows overlap.
+    const key = `${leg.train}|${departSecs}|${arriveSecs}`
+    if (seen.has(key)) continue
+    seen.add(key)
+
+    const durationMinutes = Math.round((arr - dep) / 60)
+    const arriveDayOffset = Math.floor(arriveSecs / SECONDS_PER_DAY)
+    if (wholeDays > 0) startedEarlierDay++
+    trains.push({
+      train: String(leg.train),
+      route: leg.route,
+      depart: formatClock(departSecs),
+      arrive: formatClock(arriveSecs),
+      arriveDayOffset,
+      durationMinutes,
+      duration: formatDuration(durationMinutes),
+      overnight: arriveDayOffset > 0,
+      serviceDate: toIso(serviceDate),
+      // sort keys, removed before returning
+      _depart: departSecs,
+      _arrive: arriveSecs,
+    })
+  }
+
+  trains.sort((x, y) => x._depart - y._depart || x._arrive - y._arrive || x.train.localeCompare(y.train))
+  const clean = ({ _depart, _arrive, ...train }) => train
+  return { trains: trains.map(clean), restricted, startedEarlierDay }
 }
 
 // ---------------------------------------------------------------------------
@@ -377,74 +450,25 @@ export async function findDirectTrains(sql, options) {
     where a.stop_id = ${fromStation.stop_id} and b.stop_id = ${toStation.stop_id}
   `
 
-  const routeFilter = o.route?.toLowerCase()
-  const seen = new Set()
+  const { trains: all, restricted, startedEarlierDay } = legsToTrains(legs, {
+    requested, after: o.after, before: o.before, route: o.route,
+  })
+  // Trains that stop at both stations but can't be used (no boarding at
+  // `from`, or no getting off at `to`) are listed whatever the date, so
+  // "can I take the Cardinal from Washington?" gets a real "no, you can't
+  // board there" instead of a puzzling empty list.
   const seenRestricted = new Set()
-  const trains = []
   const unavailable = []
-  let startedEarlierDay = 0
-
-  for (const leg of legs) {
-    const dep = Number(leg.dep_secs)
-    const arr = Number(leg.arr_secs)
-    if (routeFilter && !String(leg.route).toLowerCase().includes(routeFilter)) continue
-
-    // Trains that stop at both stations but can't be used (no boarding at
-    // `from`, or no getting off at `to`) are listed whatever the date, so
-    // "can I take the Cardinal from Washington?" gets a real "no, you can't
-    // board there" instead of a puzzling empty list.
-    if (!leg.can_board || !leg.can_alight) {
-      const reason = !leg.can_board
-        ? `stops at ${fromStation.name} but does not allow boarding there`
-        : `stops at ${toStation.name} but does not allow getting off there`
-      const restrictedKey = `${leg.train}|${reason}`
-      if (!seenRestricted.has(restrictedKey)) {
-        seenRestricted.add(restrictedKey)
-        unavailable.push({ train: String(leg.train), route: leg.route, reason })
-      }
-      continue
+  for (const leg of restricted) {
+    const reason = !leg.can_board
+      ? `stops at ${fromStation.name} but does not allow boarding there`
+      : `stops at ${toStation.name} but does not allow getting off there`
+    const restrictedKey = `${leg.train}|${reason}`
+    if (!seenRestricted.has(restrictedKey)) {
+      seenRestricted.add(restrictedKey)
+      unavailable.push({ train: String(leg.train), route: leg.route, reason })
     }
-
-    // The service-day rule from the top of this file.
-    const wholeDays = Math.floor(dep / SECONDS_PER_DAY)
-    const serviceDate = addDays(requested, -wholeDays)
-    const serviceYmd = toYmdInt(serviceDate)
-    if (serviceYmd < Number(leg.start_date) || serviceYmd > Number(leg.end_date)) continue
-    if (Number(leg[WEEKDAYS[serviceDate.getUTCDay()]]) !== 1) continue
-
-    const departSecs = dep - wholeDays * SECONDS_PER_DAY
-    const arriveSecs = arr - wholeDays * SECONDS_PER_DAY
-    const departMinutes = Math.floor(departSecs / 60)
-    if (o.after !== null && departMinutes < o.after) continue
-    if (o.before !== null && departMinutes > o.before) continue
-
-    // The same train can appear twice when two calendar windows overlap.
-    const key = `${leg.train}|${departSecs}|${arriveSecs}`
-    if (seen.has(key)) continue
-    seen.add(key)
-
-    const durationMinutes = Math.round((arr - dep) / 60)
-    const arriveDayOffset = Math.floor(arriveSecs / SECONDS_PER_DAY)
-    if (wholeDays > 0) startedEarlierDay++
-    trains.push({
-      train: String(leg.train),
-      route: leg.route,
-      depart: formatClock(departSecs),
-      arrive: formatClock(arriveSecs),
-      arriveDayOffset,
-      durationMinutes,
-      duration: formatDuration(durationMinutes),
-      overnight: arriveDayOffset > 0,
-      serviceDate: toIso(serviceDate),
-      // sort keys, removed before returning
-      _depart: departSecs,
-      _arrive: arriveSecs,
-    })
   }
-
-  trains.sort((x, y) => x._depart - y._depart || x._arrive - y._arrive || x.train.localeCompare(y.train))
-  const clean = ({ _depart, _arrive, ...train }) => train
-  const all = trains.map(clean)
 
   // The summary is computed on the FULL list so that "last train" and
   // "fastest" stay right even when `limit` cuts the list short.
@@ -482,5 +506,126 @@ export async function findDirectTrains(sql, options) {
     notes.push(`${zones.map((s) => `${s.name} (${s.timezone})`).join(' and ')} keep a different local clock than the Eastern times shown.`)
   }
 
+  return result
+}
+
+// ---------------------------------------------------------------------------
+// Every destination at once (PRD §7.1 B4, the Weekend finder)
+// ---------------------------------------------------------------------------
+
+// Boarding times in this feed reach ~80h, so a train passing our station on
+// `date` can have started up to 3 days earlier. Used to narrow the calendar.
+const MAX_SERVICE_DAYS_BACK = 3
+
+// findDirectTrainsAll(sql, { stopId, date, direction })
+//
+//   stopId     an exact stop_id (the home station, already validated)
+//   date       'YYYY-MM-DD', the physical day of travel
+//   direction  'from': trains leaving stopId to every other station
+//              'to':   trains from every other station arriving at stopId
+//
+// One fixed query instead of one findDirectTrains call per destination (100+
+// queries from NYP). Same rules as findDirectTrains (legsToTrains), plus:
+//   - trains only (route_type 2): Thruway buses aren't trains
+//   - junk station names dropped (length(stop_name) > 5), as in stations.js
+//   - restricted legs (no boarding / no getting off) are simply left out
+//
+// Returns plain data: { date, outsideFeed, calendarWindow, stations }
+// where stations = [{ station: { stop_id, name, timezone }, trains }], sorted by stop_id.
+export async function findDirectTrainsAll(sql, { stopId, date, direction }) {
+  if (typeof stopId !== 'string' || !/^[A-Za-z0-9]{1,10}$/.test(stopId)) throw new Error('"stopId" must be a station id')
+  const requested = parseIsoDate(date)
+  if (!requested) throw new Error('"date" must be a real calendar date written YYYY-MM-DD')
+  if (direction !== 'from' && direction !== 'to') throw new Error('"direction" must be "from" or "to"')
+
+  const windowRows = await sql`select min(start_date)::int as first_day, max(end_date)::int as last_day from calendar`
+  const calendarWindow = windowRows[0]?.first_day
+    ? { start: fromYmdInt(Number(windowRows[0].first_day)), end: fromYmdInt(Number(windowRows[0].last_day)) }
+    : null
+  const result = { date, outsideFeed: false, calendarWindow, stations: [] }
+  if (calendarWindow && (date < calendarWindow.start || date > calendarWindow.end)) {
+    result.outsideFeed = true
+    return result
+  }
+
+  // Only calendar windows that can matter: active on some day from 3 days
+  // before `date` up to `date`. Postgres drops the rest before sending rows.
+  const earliest = toYmdInt(addDays(requested, -MAX_SERVICE_DAYS_BACK))
+  const latest = toYmdInt(requested)
+
+  // Two fixed queries that differ only in which end is pinned. The other end
+  // (`other_*`) is every station the train reaches (or comes from).
+  const legs = direction === 'from'
+    ? await sql`
+      select /* legs all: from */
+        s.stop_id as other_id, s.stop_name as other_name, s.stop_timezone as other_tz,
+        t.trip_short_name::text as train,
+        r.route_long_name as route,
+        split_part(a.departure_time, ':', 1)::int * 3600
+          + split_part(a.departure_time, ':', 2)::int * 60
+          + split_part(a.departure_time, ':', 3)::int as dep_secs,
+        split_part(b.arrival_time, ':', 1)::int * 3600
+          + split_part(b.arrival_time, ':', 2)::int * 60
+          + split_part(b.arrival_time, ':', 3)::int as arr_secs,
+        coalesce(a.pickup_type, 0) <> 1 as can_board,
+        coalesce(b.drop_off_type, 0) <> 1 as can_alight,
+        c.sunday::int as sunday, c.monday::int as monday, c.tuesday::int as tuesday,
+        c.wednesday::int as wednesday, c.thursday::int as thursday,
+        c.friday::int as friday, c.saturday::int as saturday,
+        c.start_date::int as start_date, c.end_date::int as end_date
+      from stop_times a
+      join stop_times b on b.trip_id = a.trip_id and a.stop_sequence < b.stop_sequence
+      join stops s on s.stop_id = b.stop_id
+      join trips t on t.trip_id = a.trip_id
+      join routes r on r.route_id = t.route_id
+      join calendar c on c.service_id = t.service_id
+      where a.stop_id = ${stopId}
+        and r.route_type = 2
+        and length(s.stop_name) > 5
+        and c.end_date::int >= ${earliest} and c.start_date::int <= ${latest}`
+    : await sql`
+      select /* legs all: to */
+        s.stop_id as other_id, s.stop_name as other_name, s.stop_timezone as other_tz,
+        t.trip_short_name::text as train,
+        r.route_long_name as route,
+        split_part(a.departure_time, ':', 1)::int * 3600
+          + split_part(a.departure_time, ':', 2)::int * 60
+          + split_part(a.departure_time, ':', 3)::int as dep_secs,
+        split_part(b.arrival_time, ':', 1)::int * 3600
+          + split_part(b.arrival_time, ':', 2)::int * 60
+          + split_part(b.arrival_time, ':', 3)::int as arr_secs,
+        coalesce(a.pickup_type, 0) <> 1 as can_board,
+        coalesce(b.drop_off_type, 0) <> 1 as can_alight,
+        c.sunday::int as sunday, c.monday::int as monday, c.tuesday::int as tuesday,
+        c.wednesday::int as wednesday, c.thursday::int as thursday,
+        c.friday::int as friday, c.saturday::int as saturday,
+        c.start_date::int as start_date, c.end_date::int as end_date
+      from stop_times a
+      join stop_times b on b.trip_id = a.trip_id and a.stop_sequence < b.stop_sequence
+      join stops s on s.stop_id = a.stop_id
+      join trips t on t.trip_id = a.trip_id
+      join routes r on r.route_id = t.route_id
+      join calendar c on c.service_id = t.service_id
+      where b.stop_id = ${stopId}
+        and r.route_type = 2
+        and length(s.stop_name) > 5
+        and c.end_date::int >= ${earliest} and c.start_date::int <= ${latest}`
+
+  // Group by the other station, then run the same per-date rules as findDirectTrains.
+  const groups = new Map()
+  for (const leg of legs) {
+    if (leg.other_id === stopId) continue
+    if (!groups.has(leg.other_id)) {
+      groups.set(leg.other_id, {
+        station: { stop_id: leg.other_id, name: leg.other_name, timezone: leg.other_tz ?? null },
+        legs: [],
+      })
+    }
+    groups.get(leg.other_id).legs.push(leg)
+  }
+  for (const [, g] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+    const { trains } = legsToTrains(g.legs, { requested })
+    if (trains.length > 0) result.stations.push({ station: g.station, trains })
+  }
   return result
 }

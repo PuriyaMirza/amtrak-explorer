@@ -46,7 +46,10 @@ export function textResponse(text, usage = { input_tokens: 150, output_tokens: 3
 //     the same id/name matching the real query does), `legs` (an object keyed
 //     "FROM>TO" -> rows shaped like the legs query's output), `window`
 //     (the feed's first/last calendar day)
+//   weekend finder (findDirectTrainsAll): `fanOut`, keyed "from:NYP" / "to:NYP"
+//     -> rows shaped like the legs query plus other_id / other_name / other_tz
 export function fakeSql({
+  fanOut = {},
   stations = [],
   routes = [],
   stops = [],
@@ -84,6 +87,9 @@ export function fakeSql({
       return stops.filter((r) => r.stop_id.toUpperCase() === values[0].toUpperCase()).slice(0, 1)
     }
     if (text.includes('from calendar')) return [window]
+    // schedule.js findDirectTrainsAll. values = [stopId, earliestYmd, latestYmd].
+    if (text.includes('/* legs all: from */')) return fanOut[`from:${values[0]}`] ?? []
+    if (text.includes('/* legs all: to */')) return fanOut[`to:${values[0]}`] ?? []
     // schedule.js: the legs query. values = [fromId, toId].
     if (text.includes('from stop_times a')) return legs[`${values[0]}>${values[1]}`] ?? []
     throw new Error('fakeSql: unexpected query')
