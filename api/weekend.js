@@ -4,7 +4,7 @@ import { resolveHomeStation } from '../ask-core.js'
 
 // GET /api/weekend?out=2026-12-18&back=2026-12-20[&from=NYP]
 //                 [&skipAcela=1][&noOvernight=1][&departAfter=18:00][&backBefore=22:00]
-//                 [&minHours=6][&maxOneWay=4]
+//                 [&minHours=6][&maxOneWay=4][&to=PHL]
 //   → planWeekendAll (weekend.js): every destination with a round trip from
 //     the home station, best pair each, "N of M destinations match".
 //
@@ -19,6 +19,7 @@ import { resolveHomeStation } from '../ask-core.js'
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const CLOCK = /^([01]?\d|2[0-3]):[0-5]\d$/
 const FLAG = /^[01]$/
+const STOP_ID = /^[A-Za-z0-9]{1,10}$/ // same shape check as resolveHomeStation
 
 export function parseFinderQuery(query = {}) {
   const errors = []
@@ -53,7 +54,11 @@ export function parseFinderQuery(query = {}) {
     if (!/^\d{1,2}$/.test(maxOneWay) || h < 1 || h > 10) errors.push('"maxOneWay" must be a whole number of hours from 1 to 10')
     else filters.maxOneWayMinutes = h * 60
   }
-  return { out, back, from: one('from'), filters, errors }
+  // `to` (B1 "More times"): one destination with all its pairs. Shape-checked
+  // here; planWeekendAll only compares it with our own stop ids.
+  const to = one('to')
+  if (to !== undefined && !STOP_ID.test(to)) errors.push('"to" must be a station id')
+  return { out, back, from: one('from'), to: to ?? null, filters, errors }
 }
 
 export function createHandler({ makeSql }) {
@@ -69,7 +74,7 @@ export function createHandler({ makeSql }) {
     try {
       const sql = makeSql()
       const home = await resolveHomeStation(sql, q.from)
-      const data = await planWeekendAll(sql, { from: home.stop_id, outDate: q.out, returnDate: q.back, filters: q.filters })
+      const data = await planWeekendAll(sql, { from: home.stop_id, outDate: q.out, returnDate: q.back, filters: q.filters, to: q.to })
       // Results only change when the schedule data does: let Vercel's edge
       // cache each distinct URL for an hour.
       res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400')

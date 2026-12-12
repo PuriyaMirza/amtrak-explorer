@@ -1,7 +1,7 @@
 // The Weekend finder card (PRD §7.1 B5, Figma sheet 01 "Travel window & trip
 // length"): a two-week date strip to pick the leave date, trip-length chips that
-// set the back date, and a one-line result from GET /api/weekend.
-// (B1 adds the trip cards and B6 the filters, both in this card.)
+// set the back date, then a one-line result from GET /api/weekend and one
+// trip card per destination (B1, trip-cards.js). B6 adds the filters here.
 //
 // Two halves:
 //   - small PURE functions (dates, labels, the query string) that
@@ -17,6 +17,7 @@
 import { todayInNewYork, parseIsoDate, addDays, toIso } from './schedule.js'
 import { holidayMap } from './holidays.js'
 import { chipGroup } from './chips.js'
+import { tripCardModel, renderTripCard, longestStay, CARDS_PER_PAGE } from './trip-cards.js'
 
 export const STRIP_DAYS = 14
 export const MAX_NIGHTS = 14 // same cap as the server (weekend.js FINDER_MAX_NIGHTS)
@@ -85,7 +86,7 @@ export function finderParams({ from, leave, back }) {
   return new URLSearchParams({ out: leave, back, from }).toString()
 }
 
-// The one line under the strip until B1 adds the cards.
+// The line above the trip cards.
 export function summaryText(result) {
   if (!result) return ''
   if (result.outsideFeed) return result.notes?.[0] ?? 'Those dates are outside the schedule data.'
@@ -104,8 +105,9 @@ export function summaryText(result) {
 //   getHome()  → { stop_id, name } the validated home station
 //   fetchJson(url) → parsed JSON (throws on HTTP errors)
 //   onSearch(state, result) → logging hook
+//   onCard(kind, destination, position) → logging hook for a card ('more' | 'amtrak')
 // Returns { refresh } so the page can re-run it when the home station changes.
-export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, today = todayInNewYork() }) {
+export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, onCard = () => {}, today = todayInNewYork() }) {
   const doc = root.ownerDocument
   const el = (tag, className, text) => {
     const node = doc.createElement(tag)
@@ -180,8 +182,47 @@ export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, tod
   const summary = el('p', 'finder-summary')
   summary.setAttribute('aria-live', 'polite')
   const holidayNote = el('p', 'answer-note')
+  const cards = el('div', 'trip-list')
+  const showMore = el('button', 'trip-show-more')
+  showMore.type = 'button'
+  showMore.hidden = true
+  const notes = el('ul', 'finder-notes')
 
-  root.replaceChildren(boxes, strip, legend, lengthLabel, lengthRow, stepper, summary, holidayNote)
+  root.replaceChildren(boxes, strip, legend, lengthLabel, lengthRow, stepper, summary, holidayNote, cards, showMore, notes)
+
+  // The cards for one result, CARDS_PER_PAGE at a time.
+  let shown = 0
+  let current = null
+  function showCards(result, params) {
+    current = { result, params, longest: longestStay(result.destinations) }
+    shown = 0
+    cards.replaceChildren()
+    notes.replaceChildren(...(result.notes ?? []).map((n) => el('li', null, n)))
+    nextPage()
+  }
+  function nextPage() {
+    const { result, params, longest } = current
+    const page = result.destinations.slice(shown, shown + CARDS_PER_PAGE)
+    page.forEach((dest, i) => {
+      const position = shown + i + 1
+      const model = tripCardModel(dest, { outDate: result.outDate, returnDate: result.returnDate, longestMinutes: longest })
+      cards.append(renderTripCard(doc, model, {
+        // Every pair for this one destination, fetched only when asked for.
+        loadPairs: async () => {
+          const data = await fetchJson(`/api/weekend?${finderParams(params)}&${new URLSearchParams({ to: dest.station.stop_id })}`)
+          const d = data.destinations?.[0]
+          if (!d) throw new Error('no pairs')
+          return { pairs: d.pairs, best: d.best }
+        },
+        onOpen: (kind) => onCard(kind, dest, position),
+      }))
+    })
+    shown += page.length
+    const left = result.destinations.length - shown
+    showMore.hidden = left <= 0
+    showMore.textContent = `Show more (${left} left)`
+  }
+  showMore.addEventListener('click', () => nextPage())
 
   let timer
   let requestId = 0
@@ -213,9 +254,14 @@ export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, tod
       const result = await fetchJson(`/api/weekend?${finderParams(params)}`)
       if (mine !== requestId) return // a newer search started meanwhile
       summary.textContent = summaryText(result)
+      showCards(result, params)
       onSearch({ ...params, nights: state.nights }, result)
     } catch {
-      if (mine === requestId) summary.textContent = "Couldn't load round trips. Try again in a moment."
+      if (mine !== requestId) return
+      summary.textContent = "Couldn't load round trips. Try again in a moment."
+      cards.replaceChildren()
+      notes.replaceChildren()
+      showMore.hidden = true
     }
   }
 

@@ -95,6 +95,10 @@ finder.js           the Weekend finder card (04, B5): 14-day leave-date strip (d
                     ring), trip-length chips + 3+ stepper → back date; one debounced GET /api/weekend,
                     a one-line result, a 'finder' event. Pure helpers tested in test/finder.test.js;
                     all text via textContent. No "N timetables" count (every day differs; PRD B5)
+trip-cards.js       trip option cards (B1): tripCardModel/pairRowModel (pure, tested) + renderTripCard
+                    (textContent only). OUT/BACK rows, +1 day pill, "Time in X" from the server's
+                    minutesAtDestination (never recomputed), bar vs the longest stay, "More times (N)"
+                    loaded on demand via /api/weekend?to=, "Check fares on Amtrak.com". No fares shown
 holidays.js         usFederalHolidays(year) / holidayMap(start, end): computed US federal holidays with
                     observed dates (pure, tested). Holiday schedules are NOT in the feed; this only marks them
 stations.js         listStations(sql) — every TRAIN station (route_type 2) with lat/lon, junk
@@ -132,7 +136,8 @@ api/search.js       GET  /api/search?q=   → searchTrains
 api/destination.js  GET  /api/destination?to=&from=&date= → destinationSummary (to = stop_id
                     only; from via resolveHomeStation, else NYP). No AI in the path
 api/weekend.js      GET  /api/weekend?out=&back=[&from=&skipAcela=&noOvernight=&departAfter=
-                    &backBefore=&minHours=&maxOneWay=] → planWeekendAll. Every param shape-checked
+                    &backBefore=&minHours=&maxOneWay=&to=] → planWeekendAll (to = one destination
+                    with all its pairs, B1 "More times"). Every param shape-checked
                     (400), from via resolveHomeStation. Edge-cached an hour. No AI in the path
 api/stations.js     GET  /api/stations → listStations (no input; edge-cached a day)
 api/log.js          POST /api/log         → type gate → insertEvent (browser rows only)
@@ -494,7 +499,7 @@ blocked on having enough data to say anything honest.
 - [ ] **Next phase: browse screen growth.** Specced 2026-12-12 as **PRD §7.1 v2** (every card
       of the Stamp blues Figma sheet, built against the data we actually have). Started before
       write-up D. Done so far: **Map** (card 03), **B3** destination header, **B0** Chip + Pill, **B4** Weekend finder engine
-      (`/api/weekend`, all destinations at once), **B5** travel window (card 04). Next, one PR each: B1 trip cards → B6 filters + empty state → B8 regions → B2 overnight
+      (`/api/weekend`, all destinations at once), **B5** travel window (card 04), **B1** trip cards. Next, one PR each: B6 filters + empty state → B8 regions → B2 overnight
       timeline → B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
       **regions yes** (hand-curated `station_regions` table, + West), **holiday ring yes**
       (computed US federal holidays, "schedule may differ"), **freshness = load date only**

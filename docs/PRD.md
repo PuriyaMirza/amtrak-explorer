@@ -279,8 +279,21 @@ would be 100+ queries from NYP.
   **BACK** row (date, `depart → arrive` ET, train number and route, duration, `+1 day` pill when
   `arriveDayOffset > 0`), then "Time in <city>" with `hoursAtDestination` and a bar (0 → longest stay
   in the result set). "More times (N)" expands the other pairs.
-- `hoursAtDestination` comes from `pairLegs` as is, **never recomputed in the browser**.
+- `hoursAtDestination` comes from `pairTrains` as is, **never recomputed in the browser**. Built
+  2026-12-12: the finder sends `minutesAtDestination` too (exact; the card shows "53h 9m"), and the
+  browser only formats it.
+- Built: the stop_id sits beside the name ("New Haven" is NHV and STS; "Newark Amtrak" is Delaware)
+  until B8 adds the state. The pill is the outbound route until B8 adds the region. 10 cards, then
+  "Show more (N left)".
+- "More times (N)": `GET /api/weekend?...&to=<stop_id>` (shape-checked, compared only with our own
+  ids) returns that one destination with every pair, fetched only when the card is expanded. Not
+  sent for all destinations up front (~500 KB est. for 191 from NYP).
+- Logging: `click` with `result_group` 'finder', `result_position` = card rank, `target_type`
+  'trip_more_times' or 'amtrak_link'.
+- Known, for B6: "best" = most hours at the destination, so it can pick a 12:11 AM outbound (NYP →
+  Newark on Christmas weekend). B6's "depart after" filter is the fix; the rule itself stays.
 - Button: "Check fares on Amtrak.com →" to `https://www.amtrak.com/` (no deep-link format is documented).
+  Dropped from sheet 03: the `$$` fare estimate and the "Seen $38–$62" pill (no fares).
 - `notes` (resolved dates, DST) as small text under the list.
 - Acceptance: as v1 (same trains and hours as `planWeekend`; overnight `+1 day`; `<img onerror>` stop name renders as text).
 
