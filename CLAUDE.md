@@ -75,12 +75,19 @@ search.js           searchTrains(sql, {query, limit}) — SINGLE SOURCE OF TRUTH
 schedule.js         findDirectTrains(sql, {from, to, date|weekday, departAfter,
                     departBefore, route, limit}) — direct trains, times, durations.
                     Plain data, no prompt text, so a browse endpoint can reuse it.
-                    Also resolveStation() (ids, aliases, ambiguity), todayInNewYork()
+                    Also resolveStation() (ids, aliases, ambiguity), todayInNewYork(),
+                    legsToTrains() (the per-date rules, shared) and findDirectTrainsAll(sql,
+                    {stopId, date, direction}): ONE query for trains from/to a station to/from
+                    every other station (trains only; calendar narrowed in SQL), for the finder
 weekend.js          planWeekend(sql, {from, to, outDate|outDay, returnDate|returnDay,
                     departAfter, returnDepartAfter, minHoursAtDestination, limit}) —
                     round trips: pairs outbound + return trains (built on
                     findDirectTrains, no SQL of its own) and reports hoursAtDestination.
-                    Plain data, reusable by a future browse "weekend finder"
+                    Plain data. Pairing lives in pairTrains(), shared with
+                    planWeekendAll(sql, {from, outDate, returnDate, filters}) — the Weekend
+                    finder (B4): every destination at once, best pair each, total vs matched.
+                    matchDestinations() applies the filters in plain JS (no DB), so B6 can
+                    re-run it with one filter loosened
 destination.js      destinationSummary(sql, {from, to, date}) — the destination header (B3):
                     fastest, median, trains/day, first/last departure, routes. Built on
                     findDirectTrains (limit 100), no SQL of its own, like weekend.js
@@ -118,6 +125,9 @@ ask-core.js         askQuestion({anthropic, sql, question}) — the Claude tool 
 api/search.js       GET  /api/search?q=   → searchTrains
 api/destination.js  GET  /api/destination?to=&from=&date= → destinationSummary (to = stop_id
                     only; from via resolveHomeStation, else NYP). No AI in the path
+api/weekend.js      GET  /api/weekend?out=&back=[&from=&skipAcela=&noOvernight=&departAfter=
+                    &backBefore=&minHours=&maxOneWay=] → planWeekendAll. Every param shape-checked
+                    (400), from via resolveHomeStation. Edge-cached an hour. No AI in the path
 api/stations.js     GET  /api/stations → listStations (no input; edge-cached a day)
 api/log.js          POST /api/log         → type gate → insertEvent (browser rows only)
 api/ask.js          POST /api/ask         → thin handler (validation, 500-char cap,
@@ -476,9 +486,8 @@ blocked on having enough data to say anything honest.
       interviewer to attack the sample size instead of the thinking.
 - [ ] **Next phase: browse screen growth.** Specced 2026-12-12 as **PRD §7.1 v2** (every card
       of the Stamp blues Figma sheet, built against the data we actually have). Started before
-      write-up D. Done so far: **Map** (card 03), **B3** destination header, **B0** Chip + Pill. Next, one PR each:
-      B4 Weekend finder engine (`/api/weekend`, all destinations at once) →
-      B5 travel window → B1 trip cards → B6 filters + empty state → B8 regions → B2 overnight
+      write-up D. Done so far: **Map** (card 03), **B3** destination header, **B0** Chip + Pill, **B4** Weekend finder engine
+      (`/api/weekend`, all destinations at once). Next, one PR each: B5 travel window → B1 trip cards → B6 filters + empty state → B8 regions → B2 overnight
       timeline → B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
       **regions yes** (hand-curated `station_regions` table, + West), **holiday ring yes**
       (computed US federal holidays, "schedule may differ"), **freshness = load date only**

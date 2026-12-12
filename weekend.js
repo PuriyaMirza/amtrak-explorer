@@ -42,7 +42,12 @@ import {
   clockLabelToMinutes,
   FEED_TIMEZONE,
   WEEKDAYS,
+  findDirectTrainsAll,
+  findStationById,
+  TIMEZONE_NOTE,
+  HOLIDAY_NOTE,
 } from './schedule.js'
+import { stationName } from './home-station.js'
 
 export const DEFAULT_PAIR_LIMIT = 10
 // Most trains listed per direction. The pairs are built from ALL trains; this
@@ -143,6 +148,50 @@ const slim = (t) => ({
   duration: t.duration,
 })
 
+const CLOCK_CHANGE_NOTE =
+  'The clocks change between the outbound arrival and the return, so hours at the destination are ' +
+  'real elapsed time (one hour different from the difference on the clock).'
+
+// pairTrains(outTrains, backTrains, { outDate, returnDate, minMinutes })
+//
+// The pairing rule, shared by planWeekend and planWeekendAll so the two can
+// never disagree. Trains are findDirectTrains-shaped (depart/arrive labels,
+// arriveDayOffset). For each outbound train: its LATEST return that still
+// leaves a stay of more than 0 and at least `minMinutes` minutes.
+// Returns { candidates: [{ outTrain, backTrain, minutes }] (outbound order), clockChange }.
+export function pairTrains(outTrains, backTrains, { outDate, returnDate, minMinutes = 0 }) {
+  const outD = parseIsoDate(outDate)
+  const retD = parseIsoDate(returnDate)
+  // Real elapsed minutes between an outbound arrival and a return departure.
+  const dayGap = Math.round((retD.getTime() - outD.getTime()) / MS_PER_DAY)
+  let clockChange = false
+  const stayMinutes = (outTrain, backTrain) => {
+    const arrive = outTrain.arriveDayOffset * MINUTES_PER_DAY + clockLabelToMinutes(outTrain.arrive)
+    const depart = clockLabelToMinutes(backTrain.depart)
+    // Offsets at the real arrival moment and the real departure moment.
+    const arriveOffset = easternOffsetMinutes(toIso(addDays(outD, outTrain.arriveDayOffset)), clockLabelToMinutes(outTrain.arrive))
+    const returnOffset = easternOffsetMinutes(returnDate, depart)
+    if (arriveOffset !== returnOffset) clockChange = true
+    return dayGap * MINUTES_PER_DAY + depart - arrive + arriveOffset - returnOffset
+  }
+
+  const candidates = []
+  for (const outTrain of outTrains) {
+    let best = null
+    for (const backTrain of backTrains) {
+      const minutes = stayMinutes(outTrain, backTrain)
+      // A zero-minute stay isn't a trip, so the stay must be positive even when minMinutes is 0.
+      if (minutes <= 0 || minutes < minMinutes) continue
+      // Latest-departing return = most minutes. Ties keep the first train listed.
+      if (best === null || minutes > best.minutes) best = { backTrain, minutes }
+    }
+    if (best) candidates.push({ outTrain, ...best })
+  }
+  return { candidates, clockChange }
+}
+
+const hoursOf = (minutes) => Math.round(minutes / 6) / 10
+
 // planWeekend(sql, { from, to, outDate?, returnDate?, outDay = 'friday', returnDay = 'sunday',
 //                    departAfter?, returnDepartAfter?, minHoursAtDestination = 0, limit = 10, today? })
 //
@@ -242,45 +291,17 @@ export async function planWeekend(sql, options) {
   }
 
   // ---- pairing ----
-  // Real elapsed minutes between an outbound arrival and a return departure.
-  const dayGap = Math.round((retD.getTime() - outD.getTime()) / MS_PER_DAY)
-  let clockChange = false
-  const stayMinutes = (outTrain, backTrain) => {
-    const arrive = outTrain.arriveDayOffset * MINUTES_PER_DAY + clockLabelToMinutes(outTrain.arrive)
-    const depart = clockLabelToMinutes(backTrain.depart)
-    // Offsets at the real arrival moment and the real departure moment.
-    const arriveOffset = easternOffsetMinutes(toIso(addDays(outD, outTrain.arriveDayOffset)), clockLabelToMinutes(outTrain.arrive))
-    const returnOffset = easternOffsetMinutes(returnDate, depart)
-    if (arriveOffset !== returnOffset) clockChange = true
-    return dayGap * MINUTES_PER_DAY + depart - arrive + arriveOffset - returnOffset
-  }
+  const { candidates, clockChange } = pairTrains(out.trains, back.trains, {
+    outDate, returnDate, minMinutes: o.minHours * 60,
+  })
+  if (clockChange) notes.push(CLOCK_CHANGE_NOTE)
 
-  const minMinutes = o.minHours * 60
-  const candidates = []
-  for (const outTrain of out.trains) {
-    let best = null
-    for (const backTrain of back.trains) {
-      const minutes = stayMinutes(outTrain, backTrain)
-      // A zero-minute stay isn't a trip, so the stay must be positive even when minHours is 0.
-      if (minutes <= 0 || minutes < minMinutes) continue
-      // Latest-departing return = most minutes. Ties keep the first train listed.
-      if (best === null || minutes > best.minutes) best = { backTrain, minutes }
-    }
-    if (best) candidates.push({ outTrain, ...best })
-  }
-  if (clockChange) {
-    notes.push(
-      'The clocks change between the outbound arrival and the return, so hours at the destination are ' +
-        'real elapsed time (one hour different from the difference on the clock).',
-    )
-  }
-
-  const toPair = (c) => ({ out: slim(c.outTrain), back: slim(c.backTrain), hoursAtDestination: Math.round(c.minutes / 6) / 10 })
+  const toPair = (c) => ({ out: slim(c.outTrain), back: slim(c.backTrain), hoursAtDestination: hoursOf(c.minutes) })
   result.summary.pairCount = candidates.length
   if (candidates.length > 0) {
     // candidates are in outbound-departure order, so [0] is the earliest outbound with a working return.
     result.summary.latestReturnForEarliestOut = toPair(candidates[0])
-    result.summary.maxHoursAtDestination = Math.round(Math.max(...candidates.map((c) => c.minutes)) / 6) / 10
+    result.summary.maxHoursAtDestination = hoursOf(Math.max(...candidates.map((c) => c.minutes)))
 
     // Keep the `limit` pairs with the most time at the destination, shown in departure order.
     const kept = [...candidates].sort((a, b) => b.minutes - a.minutes).slice(0, o.max)
@@ -301,5 +322,156 @@ export async function planWeekend(sql, options) {
     )
   }
 
+  return result
+}
+
+// ---------------------------------------------------------------------------
+// The Weekend finder (PRD §7.1 B4): every destination from one station at once
+// ---------------------------------------------------------------------------
+
+// Longest trip the finder plans (the date strip shows two weeks).
+export const FINDER_MAX_NIGHTS = 14
+
+// The finder's filters, validated. Every field is optional; anything else in
+// `raw` is ignored (fields are read one by one, never spread). Throws a plain
+// message on a bad value, which the endpoint turns into a 400.
+//   skipAcela            true: drop Acela trains (both legs)
+//   noOvernight          true: drop trains that arrive the next day (both legs)
+//   departAfter          'HH:MM': outbound leaves at or after this
+//   backBefore           'HH:MM': return ARRIVES home at or before this, on the return date
+//   minHoursAtDestination  0-240 hours
+//   maxOneWayMinutes     30-1440: each leg at most this long
+export function normalizeFinderFilters(raw = {}) {
+  const fail = (msg) => { throw new Error(msg) }
+  const f = {
+    skipAcela: raw.skipAcela === true,
+    noOvernight: raw.noOvernight === true,
+    departAfter: null,
+    backBefore: null,
+    minHoursAtDestination: 0,
+    maxOneWayMinutes: null,
+  }
+  for (const name of ['departAfter', 'backBefore']) {
+    if (raw[name] == null) continue
+    const minutes = parseClock(String(raw[name]))
+    if (minutes === null) fail(`"${name}" must be a 24-hour time like "18:00"`)
+    f[name] = minutes
+  }
+  if (raw.minHoursAtDestination != null) {
+    const h = Number(raw.minHoursAtDestination)
+    if (!Number.isFinite(h) || h < 0 || h > 240) fail('"minHoursAtDestination" must be a number from 0 to 240')
+    f.minHoursAtDestination = h
+  }
+  if (raw.maxOneWayMinutes != null) {
+    const m = Number(raw.maxOneWayMinutes)
+    if (!Number.isInteger(m) || m < 30 || m > 1440) fail('"maxOneWayMinutes" must be a whole number from 30 to 1440')
+    f.maxOneWayMinutes = m
+  }
+  return f
+}
+
+const isAcela = (t) => /acela/i.test(String(t.route))
+const arrivalMinutes = (t) => t.arriveDayOffset * MINUTES_PER_DAY + clockLabelToMinutes(t.arrive)
+
+// matchDestinations(prepared, filters, { outDate, returnDate })
+//
+// Pure: no database. `prepared` = [{ station, outTrains, backTrains }] (from
+// planWeekendAll). Applies `filters` (normalizeFinderFilters output) to each
+// leg, pairs what is left with pairTrains, and keeps destinations with at least
+// one pair. B6's empty state re-runs this with one filter loosened at a time.
+// Returns { destinations, clockChange }, each destination being
+//   { station, best: { out, back, hoursAtDestination }, pairCount, fastestMinutes }
+// sorted by the fastest outbound train, then name.
+export function matchDestinations(prepared, filters, { outDate, returnDate }) {
+  const keepLeg = (t) =>
+    !(filters.skipAcela && isAcela(t)) &&
+    !(filters.noOvernight && t.arriveDayOffset > 0) &&
+    !(filters.maxOneWayMinutes !== null && t.durationMinutes > filters.maxOneWayMinutes)
+  let clockChange = false
+  const destinations = []
+  for (const p of prepared) {
+    const outTrains = p.outTrains.filter((t) => keepLeg(t) &&
+      !(filters.departAfter !== null && clockLabelToMinutes(t.depart) < filters.departAfter))
+    const backTrains = p.backTrains.filter((t) => keepLeg(t) &&
+      !(filters.backBefore !== null && arrivalMinutes(t) > filters.backBefore))
+    if (outTrains.length === 0 || backTrains.length === 0) continue
+    const paired = pairTrains(outTrains, backTrains, {
+      outDate, returnDate, minMinutes: filters.minHoursAtDestination * 60,
+    })
+    if (paired.candidates.length === 0) continue
+    if (paired.clockChange) clockChange = true
+    const top = paired.candidates.reduce((a, b) => (b.minutes > a.minutes ? b : a))
+    destinations.push({
+      station: p.station,
+      best: { out: slim(top.outTrain), back: slim(top.backTrain), hoursAtDestination: hoursOf(top.minutes) },
+      pairCount: paired.candidates.length,
+      fastestMinutes: Math.min(...outTrains.map((t) => t.durationMinutes)),
+    })
+  }
+  destinations.sort((a, b) => a.fastestMinutes - b.fastestMinutes || a.station.name.localeCompare(b.station.name))
+  return { destinations, clockChange }
+}
+
+// planWeekendAll(sql, { from, outDate, returnDate, filters? })
+//
+//   from        an exact stop_id (the endpoint has already validated the home station)
+//   outDate     'YYYY-MM-DD'; returnDate 'YYYY-MM-DD', same day up to FINDER_MAX_NIGHTS later
+//   filters     see normalizeFinderFilters
+//
+// Two queries in total (findDirectTrainsAll out and back), however many
+// destinations. Returns plain data:
+//   { from, outDate, returnDate, nights, destinations, total, matched, outsideFeed, notes }
+// total   = destinations with at least one round trip and NO filters
+// matched = destinations left with the filters (destinations.length)
+export async function planWeekendAll(sql, { from, outDate, returnDate, filters } = {}) {
+  const outD = parseIsoDate(outDate)
+  const retD = parseIsoDate(returnDate)
+  if (!outD) throw new Error('"outDate" must be a real calendar date written YYYY-MM-DD')
+  if (!retD) throw new Error('"returnDate" must be a real calendar date written YYYY-MM-DD')
+  const nights = Math.round((retD.getTime() - outD.getTime()) / MS_PER_DAY)
+  if (nights < 0) throw new Error('the return date is before the outbound date')
+  if (nights > FINDER_MAX_NIGHTS) throw new Error(`trips can be at most ${FINDER_MAX_NIGHTS} nights`)
+  const f = normalizeFinderFilters(filters)
+
+  const home = await findStationById(sql, from)
+  if (!home) throw new Error('"from" must be a station id')
+  const result = {
+    from: { stop_id: home.stop_id, name: stationName(home.stop_id, home.name) },
+    outDate, returnDate, nights,
+    destinations: [], total: 0, matched: 0, outsideFeed: false, notes: [],
+  }
+
+  const [out, back] = await Promise.all([
+    findDirectTrainsAll(sql, { stopId: home.stop_id, date: outDate, direction: 'from' }),
+    findDirectTrainsAll(sql, { stopId: home.stop_id, date: returnDate, direction: 'to' }),
+  ])
+  if (out.outsideFeed || back.outsideFeed) {
+    result.outsideFeed = true
+    const w = out.calendarWindow ?? back.calendarWindow
+    result.notes.push(`The schedule data covers ${w?.start} to ${w?.end}; pick dates in that range.`)
+    return result
+  }
+
+  // A destination needs trains both ways: out on outDate AND back on returnDate.
+  const backBy = new Map(back.stations.map((s) => [s.station.stop_id, s.trains]))
+  const prepared = out.stations
+    .filter((s) => backBy.has(s.station.stop_id))
+    .map((s) => ({
+      station: { ...s.station, name: stationName(s.station.stop_id, s.station.name) },
+      outTrains: s.trains,
+      backTrains: backBy.get(s.station.stop_id),
+    }))
+
+  const dates = { outDate, returnDate }
+  result.total = matchDestinations(prepared, normalizeFinderFilters({}), dates).destinations.length
+  const { destinations, clockChange } = matchDestinations(prepared, f, dates)
+  result.destinations = destinations
+  result.matched = destinations.length
+
+  result.notes.push(TIMEZONE_NOTE, HOLIDAY_NOTE)
+  if (clockChange) result.notes.push(CLOCK_CHANGE_NOTE)
+  if (destinations.some((d) => d.station.timezone && d.station.timezone !== FEED_TIMEZONE)) {
+    result.notes.push('Some destinations keep a different local clock than the Eastern times shown.')
+  }
   return result
 }
