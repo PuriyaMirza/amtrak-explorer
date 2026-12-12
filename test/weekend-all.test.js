@@ -62,9 +62,9 @@ const FAN_OUT = {
   ],
 }
 
-const finder = (filters, { outDate = FRI, returnDate = SUN, ...extra } = {}) => {
+const finder = (filters, { outDate = FRI, returnDate = SUN, to, ...extra } = {}) => {
   const sql = fakeSql({ stops: STOPS, fanOut: FAN_OUT, ...extra })
-  return planWeekendAll(sql, { from: 'NYP', outDate, returnDate, filters }).then((r) => ({ r, sql }))
+  return planWeekendAll(sql, { from: 'NYP', outDate, returnDate, filters, to }).then((r) => ({ r, sql }))
 }
 const ids = (r) => r.destinations.map((d) => d.station.stop_id)
 
@@ -111,7 +111,10 @@ test('acceptance: the finder picks the same best pair and hours as planWeekend',
   const single = await planWeekend(sql, { from: 'NYP', to: 'PHL', outDate: FRI, returnDate: SUN, today: '2026-09-01' })
   const top = single.pairs.reduce((a, b) => (b.hoursAtDestination > a.hoursAtDestination ? b : a))
 
-  assert.deepEqual(phl.best, top)
+  // Same trains and hours; the finder also carries the exact minutes (B1 shows "53h 12m").
+  const { minutesAtDestination, ...rest } = phl.best
+  assert.deepEqual(rest, top)
+  assert.equal(Math.round(minutesAtDestination / 6) / 10, top.hoursAtDestination)
   assert.equal(phl.best.out.train, 'A')
   assert.equal(phl.best.back.train, 'Z')
   assert.equal(phl.pairCount, single.summary.pairCount)
@@ -226,4 +229,35 @@ test('api/weekend: an unknown home station falls back to New York Penn; extra pa
   assert.equal(res.body.from.stop_id, 'NYP')
   const q = parseFinderQuery({ out: FRI, back: SUN, debug: '1' })
   assert.deepEqual(q.filters, {})
+})
+
+// ---- B1 "More times": one destination, every pair ----
+
+test('planWeekendAll with `to`: only that destination, with all its pairs (best among them)', async () => {
+  const { r: all } = await finder({})
+  const { r } = await finder({}, { to: 'PHL' })
+  assert.deepEqual(ids(r), ['PHL'])
+  assert.equal(r.matched, 1)
+  assert.equal(r.total, 1)
+  const phl = r.destinations[0]
+  assert.equal(phl.pairs.length, phl.pairCount)
+  assert.deepEqual(phl.best, all.destinations.find((d) => d.station.stop_id === 'PHL').best)
+  assert.ok(phl.pairs.some((p) => JSON.stringify(p) === JSON.stringify(phl.best)))
+  // Without `to`, no destination carries pairs (the list stays small).
+  assert.ok(all.destinations.every((d) => d.pairs === undefined))
+})
+
+test('planWeekendAll with `to`: an id with no round trip matches nothing', async () => {
+  const { r } = await finder({}, { to: 'ZZZ' })
+  assert.deepEqual(r.destinations, [])
+  assert.equal(r.total, 0)
+})
+
+test('api/weekend: `to` is shape-checked (400) and works', async () => {
+  assert.equal((await get({ out: FRI, back: SUN, to: 'PHL; drop table' })).statusCode, 400)
+  assert.equal((await get({ out: FRI, back: SUN, to: '<img src=x>' })).statusCode, 400)
+  const res = await get({ out: FRI, back: SUN, to: 'PHL' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.body.destinations.map((d) => d.station.stop_id), ['PHL'])
+  assert.ok(Array.isArray(res.body.destinations[0].pairs))
 })

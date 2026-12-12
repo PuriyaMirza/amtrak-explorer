@@ -1,0 +1,176 @@
+// Trip option cards (PRD §7.1 B1, Figma sheet 03): one card per Weekend finder
+// destination, showing its best round trip. Dropped on purpose: the fare
+// estimate ($$) and the "Seen $38–$62" pill (no fares, PRD decision 2026-12-12).
+//
+// Two halves, like finder.js:
+//   - tripCardModel / pairRowModel: PURE, turn API data into the exact strings
+//     the card shows (test/trip-cards.test.js)
+//   - renderTripCard: builds the DOM. Station and route names come from the
+//     database, so every one goes in with textContent, never as HTML.
+//
+// Hours at the destination are never recomputed here: the minutes come from
+// the server (weekend.js pairTrains), which accounts for overnight arrivals
+// and clock changes. This file only formats them.
+import { parseIsoDate } from './schedule.js'
+
+export const CARDS_PER_PAGE = 10
+export const AMTRAK_URL = 'https://www.amtrak.com/'
+
+// 3192 → "53h 12m"; 45 → "45m"; 120 → "2h 0m"
+export function durationLabel(minutes) {
+  const m = Math.round(minutes)
+  const h = Math.floor(m / 60)
+  return h > 0 ? `${h}h ${m % 60}m` : `${m}m`
+}
+
+// "Fri Dec 18" (the card's date under OUT / BACK)
+export function legDate(iso) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
+    .format(parseIsoDate(iso)).replace(',', '')
+}
+
+export const dayOffsetLabel = (n) => (n > 0 ? `+${n} day${n > 1 ? 's' : ''}` : null)
+
+function legModel(label, iso, t) {
+  return {
+    label,
+    date: legDate(iso),
+    depart: t.depart,
+    arrive: t.arrive,
+    arrivePill: dayOffsetLabel(t.arriveDayOffset),
+    train: `Train ${t.train} · ${t.route}`,
+    duration: t.duration.replace(/^0h /, ''),
+  }
+}
+
+// One destination → what its card shows. `longestMinutes` is the longest stay
+// in the result set: the bar is this stay as a share of it.
+export function tripCardModel(dest, { outDate, returnDate, longestMinutes }) {
+  const { station, best } = dest
+  const minutes = best.minutesAtDestination
+  return {
+    stopId: station.stop_id,
+    name: station.name,
+    pill: best.out.route,
+    out: legModel('OUT', outDate, best.out),
+    back: legModel('BACK', returnDate, best.back),
+    stayLabel: `Time in ${station.name}`,
+    stay: durationLabel(minutes),
+    stayShare: longestMinutes > 0 ? Math.max(0.02, Math.min(1, minutes / longestMinutes)) : 0,
+    nextDay: best.out.arriveDayOffset > 0
+      ? `Arrives next day. Time in ${station.name} is ${durationLabel(minutes)}.`
+      : null,
+    otherCount: dest.pairCount - 1,
+  }
+}
+
+// One line of "More times": out and back in a compact form.
+export function pairRowModel(pair, best) {
+  const leg = (t) => `${t.depart} → ${t.arrive}${t.arriveDayOffset > 0 ? ` (${dayOffsetLabel(t.arriveDayOffset)})` : ''} · ${t.train}`
+  return {
+    out: `Out ${leg(pair.out)}`,
+    back: `Back ${leg(pair.back)}`,
+    stay: durationLabel(pair.minutesAtDestination),
+    isBest: pair.out.train === best.out.train && pair.back.train === best.back.train &&
+      pair.out.depart === best.out.depart && pair.back.depart === best.back.depart,
+  }
+}
+
+export const longestStay = (destinations) =>
+  destinations.reduce((m, d) => Math.max(m, d.best.minutesAtDestination), 0)
+
+// ---------------------------------------------------------------------------
+// The DOM part (browser only)
+// ---------------------------------------------------------------------------
+
+// renderTripCard(doc, model, { loadPairs, onOpen })
+//   loadPairs() → Promise<{ pairs, best }>: every pair for this destination (GET /api/weekend?to=)
+//   onOpen(kind) → logging hook ('more' | 'amtrak')
+export function renderTripCard(doc, m, { loadPairs, onOpen = () => {} }) {
+  const el = (tag, className, text) => {
+    const node = doc.createElement(tag)
+    if (className) node.className = className
+    if (text != null) node.textContent = text
+    return node
+  }
+  const card = el('article', 'trip-card')
+  card.dataset.stop = m.stopId
+
+  const head = el('div', 'trip-head')
+  const title = el('h3', 'trip-name', m.name)
+  // The stop id sits beside the name: "New Haven" is two stations (NHV, STS),
+  // and "Newark Amtrak" is Delaware, not New Jersey (until B8 adds the state).
+  title.append(' ', el('span', 'meta', m.stopId))
+  head.append(title, el('span', 'pill pill--soft', m.pill))
+  card.append(head)
+
+  for (const leg of [m.out, m.back]) {
+    const row = el('div', 'trip-leg')
+    const when = el('div', 'trip-when')
+    when.append(el('span', 'trip-label', leg.label), el('span', 'trip-date', leg.date))
+    const times = el('div', 'trip-times')
+    const arrive = el('span', 'trip-time', leg.arrive)
+    if (leg.arrivePill) arrive.append(' ', el('span', 'pill pill--highlight', leg.arrivePill))
+    times.append(el('span', 'trip-time', leg.depart), el('span', 'trip-line'), arrive)
+    const sub = el('div', 'trip-sub')
+    sub.append(el('span', null, leg.train), el('span', null, leg.duration))
+    const body = el('div', 'trip-leg-body')
+    body.append(times, sub)
+    row.append(when, body)
+    card.append(row)
+  }
+
+  const stay = el('div', 'trip-stay')
+  stay.append(el('span', null, m.stayLabel), el('strong', null, m.stay))
+  const bar = el('div', 'trip-bar')
+  const fill = el('div', 'trip-bar-fill')
+  fill.style.width = `${Math.round(m.stayShare * 100)}%`
+  bar.append(fill)
+  bar.setAttribute('aria-hidden', 'true') // the number above says it in words
+  card.append(stay, bar)
+  if (m.nextDay) card.append(el('p', 'answer-note', m.nextDay))
+
+  const actions = el('div', 'trip-actions')
+  const link = el('a', 'trip-book', 'Check fares on Amtrak.com →')
+  link.href = AMTRAK_URL
+  link.target = '_blank'
+  link.rel = 'noopener'
+  link.addEventListener('click', () => onOpen('amtrak'))
+  actions.append(link)
+
+  if (m.otherCount > 0) {
+    const more = el('button', 'trip-more', `More times (${m.otherCount})`)
+    more.type = 'button'
+    more.setAttribute('aria-expanded', 'false')
+    const list = el('ul', 'trip-pairs')
+    list.hidden = true
+    let loaded = false
+    more.addEventListener('click', async () => {
+      const open = more.getAttribute('aria-expanded') !== 'true'
+      more.setAttribute('aria-expanded', String(open))
+      list.hidden = !open
+      if (!open || loaded) return
+      onOpen('more')
+      list.replaceChildren(el('li', 'status', 'Loading…'))
+      try {
+        const { pairs, best } = await loadPairs()
+        loaded = true
+        list.replaceChildren(...pairs.map((p) => {
+          const r = pairRowModel(p, best)
+          const li = el('li', r.isBest ? 'trip-pair trip-pair--best' : 'trip-pair')
+          const legs = el('span', 'trip-pair-legs')
+          legs.append(el('span', null, r.out), el('span', null, r.back))
+          li.append(legs, el('strong', null, r.stay))
+          if (r.isBest) li.append(el('span', 'pill pill--soft', 'Shown above'))
+          return li
+        }))
+      } catch {
+        list.replaceChildren(el('li', 'status error', "Couldn't load more times. Try again."))
+      }
+    })
+    // The button, then its list right under it, then the Amtrak link.
+    card.append(more, list)
+  }
+  card.append(actions)
+  return card
+}
