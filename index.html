@@ -278,7 +278,7 @@
         stat(`${d.earliest.depart} – ${d.latest.depart}`, 'first – last departure (ET)') +
         '</div>'
       const routes = '<div class="dest-routes">' +
-        d.routes.map((r) => `<span class="pill">${escapeHtml(r)}</span>`).join('') + '</div>'
+        d.routes.map((r) => `<span class="pill pill--soft">${escapeHtml(r)}</span>`).join('') + '</div>'
       const actions = '<div class="dest-actions">' +
         '<a class="dest-link" href="https://www.amtrak.com/" target="_blank" rel="noopener noreferrer">Amtrak.com →</a>' +
         close + '</div>'

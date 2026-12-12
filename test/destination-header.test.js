@@ -58,7 +58,7 @@ test('normal day: title, four stat tiles, route pills, Amtrak link, holiday line
   assert.match(out, /4h 14m<\/span><span class="stat-label">median</)
   assert.match(out, />5<\/span><span class="stat-label">trains that day/)
   assert.match(out, /5:44 AM – 11:30 PM<\/span><span class="stat-label">first – last departure \(ET\)/)
-  assert.equal(count(out, /class="pill"/g), 2)
+  assert.equal(count(out, /class="pill pill--soft"/g), 2)
   assert.match(out, /href="https:\/\/www\.amtrak\.com\/" target="_blank" rel="noopener noreferrer"/)
   assert.match(out, /Holiday schedules are not modelled/)
 })
