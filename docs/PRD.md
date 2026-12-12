@@ -279,8 +279,31 @@ would be 100+ queries from NYP.
   **BACK** row (date, `depart → arrive` ET, train number and route, duration, `+1 day` pill when
   `arriveDayOffset > 0`), then "Time in <city>" with `hoursAtDestination` and a bar (0 → longest stay
   in the result set). "More times (N)" expands the other pairs.
-- `hoursAtDestination` comes from `pairLegs` as is, **never recomputed in the browser**.
+- `hoursAtDestination` comes from `pairTrains` as is, **never recomputed in the browser**. Built
+  2026-12-12: the finder sends `minutesAtDestination` too (exact; the card shows "53h 9m"), and the
+  browser only formats it.
+- Built: the stop_id sits beside the name ("New Haven" is NHV and STS; "Newark Amtrak" is Delaware)
+  until B8 adds the state. The pill is the outbound route until B8 adds the region. **5 cards**, then
+  "Show more (N left)" (Puriya, 2026-12-12).
+- **The first 5 mix distances** (Puriya, 2026-12-12; `featuredOrder` in `trip-cards.js`): 2 places
+  1–2 h away, 2 at 2–3 h, 1 at 3–5 h, by the fastest direct train. Within a band, most round-trip
+  options (`pairCount`) wins; ties go to the faster place. A short band is topped up from the rest;
+  cards 6+ keep the server's fastest-first order. Known weak spot: from NYP the 3–5 h pick is
+  Route 128 (tied with Back Bay and South Station at 18 options). B8 regions could fix it.
+- Each card has a "Fastest train: 2h 56m" pill (`fastestMinutes`, the band measure), because the trip
+  shown is the one with the most time there and is often a slower train (WAS: card 3h 41m).
+- **Only places more than an hour away** (Puriya, 2026-12-12): `planWeekendAll` drops a destination
+  whose fastest direct outbound train takes 60 min or less (`MIN_AWAY_MINUTES`), before counting, so
+  "N destinations" matches the cards. Fixed rule, not a filter chip. The AI's `plan_weekend` is unaffected.
+- "More times (N)": `GET /api/weekend?...&to=<stop_id>` (shape-checked, compared only with our own
+  ids) returns that one destination with every pair, fetched only when the card is expanded. Not
+  sent for all destinations up front (~500 KB est. for 191 from NYP).
+- Logging: `click` with `result_group` 'finder', `result_position` = card rank, `target_type`
+  'trip_more_times' or 'amtrak_link'.
+- Known, for B6: "best" = most hours at the destination, so it can pick a 12:11 AM outbound (NYP →
+  Newark on Christmas weekend). B6's "depart after" filter is the fix; the rule itself stays.
 - Button: "Check fares on Amtrak.com →" to `https://www.amtrak.com/` (no deep-link format is documented).
+  Dropped from sheet 03: the `$$` fare estimate and the "Seen $38–$62" pill (no fares).
 - `notes` (resolved dates, DST) as small text under the list.
 - Acceptance: as v1 (same trains and hours as `planWeekend`; overnight `+1 day`; `<img onerror>` stop name renders as text).
 

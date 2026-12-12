@@ -3,7 +3,7 @@
 // Fixture rows only, no network.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { planWeekend, planWeekendAll, normalizeFinderFilters, FINDER_MAX_NIGHTS } from '../weekend.js'
+import { planWeekend, planWeekendAll, normalizeFinderFilters, FINDER_MAX_NIGHTS, MIN_AWAY_MINUTES } from '../weekend.js'
 import { findDirectTrainsAll } from '../schedule.js'
 import { createHandler, parseFinderQuery } from '../api/weekend.js'
 import { fakeSql, mockRes } from './helpers.js'
@@ -62,9 +62,9 @@ const FAN_OUT = {
   ],
 }
 
-const finder = (filters, { outDate = FRI, returnDate = SUN, ...extra } = {}) => {
+const finder = (filters, { outDate = FRI, returnDate = SUN, to, ...extra } = {}) => {
   const sql = fakeSql({ stops: STOPS, fanOut: FAN_OUT, ...extra })
-  return planWeekendAll(sql, { from: 'NYP', outDate, returnDate, filters }).then((r) => ({ r, sql }))
+  return planWeekendAll(sql, { from: 'NYP', outDate, returnDate, filters, to }).then((r) => ({ r, sql }))
 }
 const ids = (r) => r.destinations.map((d) => d.station.stop_id)
 
@@ -111,7 +111,10 @@ test('acceptance: the finder picks the same best pair and hours as planWeekend',
   const single = await planWeekend(sql, { from: 'NYP', to: 'PHL', outDate: FRI, returnDate: SUN, today: '2026-09-01' })
   const top = single.pairs.reduce((a, b) => (b.hoursAtDestination > a.hoursAtDestination ? b : a))
 
-  assert.deepEqual(phl.best, top)
+  // Same trains and hours; the finder also carries the exact minutes (B1 shows "53h 12m").
+  const { minutesAtDestination, ...rest } = phl.best
+  assert.deepEqual(rest, top)
+  assert.equal(Math.round(minutesAtDestination / 6) / 10, top.hoursAtDestination)
   assert.equal(phl.best.out.train, 'A')
   assert.equal(phl.best.back.train, 'Z')
   assert.equal(phl.pairCount, single.summary.pairCount)
@@ -226,4 +229,59 @@ test('api/weekend: an unknown home station falls back to New York Penn; extra pa
   assert.equal(res.body.from.stop_id, 'NYP')
   const q = parseFinderQuery({ out: FRI, back: SUN, debug: '1' })
   assert.deepEqual(q.filters, {})
+})
+
+// ---- B1 "More times": one destination, every pair ----
+
+test('planWeekendAll with `to`: only that destination, with all its pairs (best among them)', async () => {
+  const { r: all } = await finder({})
+  const { r } = await finder({}, { to: 'PHL' })
+  assert.deepEqual(ids(r), ['PHL'])
+  assert.equal(r.matched, 1)
+  assert.equal(r.total, 1)
+  const phl = r.destinations[0]
+  assert.equal(phl.pairs.length, phl.pairCount)
+  assert.deepEqual(phl.best, all.destinations.find((d) => d.station.stop_id === 'PHL').best)
+  assert.ok(phl.pairs.some((p) => JSON.stringify(p) === JSON.stringify(phl.best)))
+  // Without `to`, no destination carries pairs (the list stays small).
+  assert.ok(all.destinations.every((d) => d.pairs === undefined))
+})
+
+test('planWeekendAll with `to`: an id with no round trip matches nothing', async () => {
+  const { r } = await finder({}, { to: 'ZZZ' })
+  assert.deepEqual(r.destinations, [])
+  assert.equal(r.total, 0)
+})
+
+test('api/weekend: `to` is shape-checked (400) and works', async () => {
+  assert.equal((await get({ out: FRI, back: SUN, to: 'PHL; drop table' })).statusCode, 400)
+  assert.equal((await get({ out: FRI, back: SUN, to: '<img src=x>' })).statusCode, 400)
+  const res = await get({ out: FRI, back: SUN, to: 'PHL' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.body.destinations.map((d) => d.station.stop_id), ['PHL'])
+  assert.ok(Array.isArray(res.body.destinations[0].pairs))
+})
+
+// ---- Only places more than an hour away (Puriya 2026-12-12) ----
+
+test('planWeekendAll: a destination whose fastest train is 60 min or less is left out (counts too)', async () => {
+  const near = (id, name, mins) => ({
+    from: at(id, name)(leg('N' + id, 'Northeast Regional', hms(18, 0), hms(18, 0) + mins * 60, only('friday'))),
+    to: at(id, name)(leg('S' + id, 'Northeast Regional', hms(20, 0), hms(20, 0) + mins * 60, only('sunday'))),
+  })
+  const newark = near('NWK', 'Newark', 16)
+  const edge = near('TRE', 'Trenton', MIN_AWAY_MINUTES) // exactly 60: out
+  const justOver = near('MET', 'Metropark', MIN_AWAY_MINUTES + 1) // 61: in
+  const fanOut = {
+    'from:NYP': [...FAN_OUT['from:NYP'], newark.from, edge.from, justOver.from],
+    'to:NYP': [...FAN_OUT['to:NYP'], newark.to, edge.to, justOver.to],
+  }
+  const { r } = await finder({}, { fanOut })
+  assert.ok(!ids(r).includes('NWK'))
+  assert.ok(!ids(r).includes('TRE'))
+  assert.ok(ids(r).includes('MET'))
+  assert.equal(r.total, 4) // PHL, BOS, CHI, MET
+  // Asking for a near place by id finds nothing either.
+  const { r: one } = await finder({}, { fanOut, to: 'NWK' })
+  assert.deepEqual(one.destinations, [])
 })

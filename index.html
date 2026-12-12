@@ -447,6 +447,16 @@
               matched: result.matched ?? null, total: result.total ?? null },
           })
         },
+        // A trip card's "More times" or "Check fares" (result_position = the card's rank).
+        onCard: (kind, dest, position) => {
+          logEvent('click', {
+            target_type: kind === 'amtrak' ? 'amtrak_link' : 'trip_more_times',
+            target_id: dest.station.stop_id,
+            target_label: dest.station.name,
+            result_position: position,
+            result_group: 'finder',
+          })
+        },
       })
     }).catch(() => {
       document.getElementById('finder').textContent = "The weekend finder couldn't load. Search still works."

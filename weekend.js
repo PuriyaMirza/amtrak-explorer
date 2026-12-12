@@ -331,6 +331,11 @@ export async function planWeekend(sql, options) {
 
 // Longest trip the finder plans (the date strip shows two weeks).
 export const FINDER_MAX_NIGHTS = 14
+// The finder only lists places MORE than an hour away: a destination whose
+// fastest direct train (outbound, unfiltered) takes 60 minutes or less is not a
+// weekend trip (Puriya 2026-12-12). Applied before counting, so `total` and
+// `matched` agree with the cards. The AI's plan_weekend is not affected.
+export const MIN_AWAY_MINUTES = 60
 
 // The finder's filters, validated. Every field is optional; anything else in
 // `raw` is ignored (fields are read one by one, never spread). Throws a plain
@@ -380,9 +385,12 @@ const arrivalMinutes = (t) => t.arriveDayOffset * MINUTES_PER_DAY + clockLabelTo
 // leg, pairs what is left with pairTrains, and keeps destinations with at least
 // one pair. B6's empty state re-runs this with one filter loosened at a time.
 // Returns { destinations, clockChange }, each destination being
-//   { station, best: { out, back, hoursAtDestination }, pairCount, fastestMinutes }
-// sorted by the fastest outbound train, then name.
-export function matchDestinations(prepared, filters, { outDate, returnDate }) {
+//   { station, best: { out, back, hoursAtDestination, minutesAtDestination }, pairCount, fastestMinutes }
+// sorted by the fastest outbound train, then name. With `withPairs`, each also
+// has `pairs`: every pair (one per outbound train, its latest return), in
+// outbound order, same shape as `best`. That is B1's "More times", asked for
+// one destination at a time (planWeekendAll's `to`), never for all of them.
+export function matchDestinations(prepared, filters, { outDate, returnDate, withPairs = false }) {
   const keepLeg = (t) =>
     !(filters.skipAcela && isAcela(t)) &&
     !(filters.noOvernight && t.arriveDayOffset > 0) &&
@@ -401,20 +409,29 @@ export function matchDestinations(prepared, filters, { outDate, returnDate }) {
     if (paired.candidates.length === 0) continue
     if (paired.clockChange) clockChange = true
     const top = paired.candidates.reduce((a, b) => (b.minutes > a.minutes ? b : a))
-    destinations.push({
+    const pairOf = (c) => ({
+      out: slim(c.outTrain), back: slim(c.backTrain),
+      hoursAtDestination: hoursOf(c.minutes), minutesAtDestination: c.minutes,
+    })
+    const destination = {
       station: p.station,
-      best: { out: slim(top.outTrain), back: slim(top.backTrain), hoursAtDestination: hoursOf(top.minutes) },
+      best: pairOf(top),
       pairCount: paired.candidates.length,
       fastestMinutes: Math.min(...outTrains.map((t) => t.durationMinutes)),
-    })
+    }
+    if (withPairs) destination.pairs = paired.candidates.map(pairOf)
+    destinations.push(destination)
   }
   destinations.sort((a, b) => a.fastestMinutes - b.fastestMinutes || a.station.name.localeCompare(b.station.name))
   return { destinations, clockChange }
 }
 
-// planWeekendAll(sql, { from, outDate, returnDate, filters? })
+// planWeekendAll(sql, { from, outDate, returnDate, filters?, to? })
 //
 //   from        an exact stop_id (the endpoint has already validated the home station)
+//   to          optional exact stop_id: keep only that destination and add its
+//               `pairs` (B1 "More times"). An id with no round trip just matches
+//               nothing; it is compared with our own ids, never echoed back.
 //   outDate     'YYYY-MM-DD'; returnDate 'YYYY-MM-DD', same day up to FINDER_MAX_NIGHTS later
 //   filters     see normalizeFinderFilters
 //
@@ -423,7 +440,7 @@ export function matchDestinations(prepared, filters, { outDate, returnDate }) {
 //   { from, outDate, returnDate, nights, destinations, total, matched, outsideFeed, notes }
 // total   = destinations with at least one round trip and NO filters
 // matched = destinations left with the filters (destinations.length)
-export async function planWeekendAll(sql, { from, outDate, returnDate, filters } = {}) {
+export async function planWeekendAll(sql, { from, outDate, returnDate, filters, to = null } = {}) {
   const outD = parseIsoDate(outDate)
   const retD = parseIsoDate(returnDate)
   if (!outD) throw new Error('"outDate" must be a real calendar date written YYYY-MM-DD')
@@ -456,6 +473,7 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters }
   const backBy = new Map(back.stations.map((s) => [s.station.stop_id, s.trains]))
   const prepared = out.stations
     .filter((s) => backBy.has(s.station.stop_id))
+    .filter((s) => Math.min(...s.trains.map((t) => t.durationMinutes)) > MIN_AWAY_MINUTES)
     .map((s) => ({
       station: { ...s.station, name: stationName(s.station.stop_id, s.station.name) },
       outTrains: s.trains,
@@ -463,8 +481,9 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters }
     }))
 
   const dates = { outDate, returnDate }
-  result.total = matchDestinations(prepared, normalizeFinderFilters({}), dates).destinations.length
-  const { destinations, clockChange } = matchDestinations(prepared, f, dates)
+  const pool = to === null ? prepared : prepared.filter((p) => p.station.stop_id === to)
+  result.total = matchDestinations(pool, normalizeFinderFilters({}), dates).destinations.length
+  const { destinations, clockChange } = matchDestinations(pool, f, { ...dates, withPairs: to !== null })
   result.destinations = destinations
   result.matched = destinations.length
 
