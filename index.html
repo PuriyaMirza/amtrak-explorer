@@ -6,7 +6,7 @@
   <title>Amtrak Explorer</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700&family=Cormorant+Garamond:wght@600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&family=Cormorant+Garamond:wght@400;500;600&display=swap">
   <!-- MapLibre's own styles (controls, popups); pinned like the script in map.js. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.13.0/dist/maplibre-gl.css">
   <link rel="stylesheet" href="styles.css">
@@ -31,8 +31,14 @@
     </svg>
   </div>
 
-  <!-- Empty spacer: the map shows through here; the content sheet overlaps its bottom edge. -->
-  <div class="hero" aria-hidden="true"></div>
+  <!-- First screen: the dot map shows through; title and subtitle sit top left.
+       The modules start below the fold. -->
+  <header class="hero">
+    <div class="hero-head">
+      <h1>Amtrak Explorer</h1>
+      <p class="lede">Look up stations and routes, or ask about train times in plain English.</p>
+    </div>
+  </header>
 
   <!-- Where questions start when they don't name a station. Remembered in
        this browser; the server only trusts the stop_id after checking it. -->
@@ -47,11 +53,6 @@
 
   <main class="sheet">
   <div class="sheet-inner">
-  <header>
-    <p class="eyebrow">AMTRAK GTFS · DIRECT TRAINS</p>
-    <h1>Amtrak Explorer</h1>
-    <p class="lede">Look up stations and routes, or ask about train times in plain English.</p>
-  </header>
 
   <section class="card">
     <div class="card-head">
