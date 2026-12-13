@@ -66,7 +66,11 @@ export function fakeSql({
     calls.push({ text, values })
     if (fail) throw new Error(fail)
     // stations.js regionOf. values = [stopId]; regions = { PHL: { state, region } }.
-    if (text.includes('from station_regions')) return regions[values[0]] ? [regions[values[0]]] : []
+    // regionMap (no values): every row.
+    if (text.includes('from station_regions')) {
+      if (values.length === 0) return Object.entries(regions).map(([stop_id, r]) => ({ stop_id, ...r }))
+      return regions[values[0]] ? [regions[values[0]]] : []
+    }
     if (text.includes('from stops s')) return stations
     if (text.includes('from routes r')) return routes
     // schedule.js: station lookup. values = [lookup, pattern]; the pattern is

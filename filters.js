@@ -1,5 +1,5 @@
 // Smart filters + empty state for the Weekend finder (PRD §7.1 B6, Figma sheets
-// 02 and 08b). Region chips arrive with B8; fares are not built (decision 2026-12-12).
+// 02 and 08b). Region chips: B8. Fares are not built (decision 2026-12-12).
 //
 // Two halves, like finder.js:
 //   - PURE helpers (test/filters.test.js): the filter state, its query string
@@ -12,8 +12,10 @@
 //   { skipAcela, noOvernight,              booleans
 //     departAfter, backBefore,             minutes after midnight, null = any
 //     minHours,                            0–24, 0 = any
-//     maxOneWay }                          hours 1–10, null = any
+//     maxOneWay,                           hours 1–10, null = any
+//     regions }                            REGION_FILTERS keys ('ne', 'nec', ...), [] = any
 import { chipGroup } from './chips.js'
+import { REGION_KEYS } from './regions.js'
 
 export const QUARTER = 15
 export const DAY_QUARTERS = 96 // 24 h in 15-minute steps
@@ -21,7 +23,11 @@ export const MAX_ONE_WAY_HOURS = 10
 
 export const DEFAULT_FILTERS = Object.freeze({
   skipAcela: false, noOvernight: false, departAfter: null, backBefore: null, minHours: 0, maxOneWay: null,
+  regions: Object.freeze([]),
 })
+
+// Known keys only, no duplicates, in chip order (so equal filters = equal URLs).
+const canonicalRegions = (keys) => REGION_KEYS.filter((k) => keys.includes(k))
 
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/
 const toMinutes = (text) => {
@@ -60,6 +66,8 @@ export function filtersFromQuery(search) {
     f.departAfter = null
     f.backBefore = null
   }
+  const region = q.get('region') ?? ''
+  if (/^[a-z]{2,5}(,[a-z]{2,5}){0,7}$/.test(region)) f.regions = canonicalRegions(region.split(','))
   return f
 }
 
@@ -73,9 +81,11 @@ export function filtersToParams(f) {
   if (f.backBefore !== null) p.backBefore = hhmm(f.backBefore)
   if (f.minHours > 0) p.minHours = String(f.minHours)
   if (f.maxOneWay !== null) p.maxOneWay = String(f.maxOneWay)
+  const regions = canonicalRegions(f.regions ?? [])
+  if (regions.length > 0) p.region = regions.join(',')
   return p
 }
-export const FILTER_KEYS = ['skipAcela', 'noOvernight', 'departAfter', 'backBefore', 'minHours', 'maxOneWay']
+export const FILTER_KEYS = ['skipAcela', 'noOvernight', 'departAfter', 'backBefore', 'minHours', 'maxOneWay', 'region']
 
 export const isFiltered = (f) => Object.keys(filtersToParams(f)).length > 0
 
@@ -95,6 +105,7 @@ export function suggestionLabel(s) {
     backBefore: (v) => (v === null ? 'Back any time' : `Back by ${clockLabel(toMinutes(v))}`),
     minHours: (v) => (v === 0 ? 'Any stay' : `At least ${v}h there`),
     maxOneWay: (v) => (v === null ? 'Any travel time' : `Max travel ${v}h`),
+    region: () => 'Any region',
   }[s.key]
   return what ? `${what(s.value)} +${s.unlock}` : null
 }
@@ -109,6 +120,7 @@ export function applySuggestion(f, s) {
     case 'backBefore': next.backBefore = s.value === null ? null : toMinutes(s.value); break
     case 'minHours': next.minHours = Number(s.value) || 0; break
     case 'maxOneWay': next.maxOneWay = s.value === null ? null : Number(s.value); break
+    case 'region': next.regions = []; break
     default: return f
   }
   return next
@@ -126,8 +138,11 @@ export function windowLabel(f) {
 // The DOM part (browser only)
 // ---------------------------------------------------------------------------
 
-// mountFilters(root, { initial, onChange }) → { set(filters), get() }
+// mountFilters(root, { initial, onChange }) → { set(filters), get(), setRegionCounts(counts) }
 //   onChange(filters) runs after every change made by the person.
+//   setRegionCounts(result.regionCounts) draws the region chips ("New England (12)"):
+//   the server sends only regions that have a round trip; a chosen region that
+//   has none on these dates is still shown (as 0), so it can be turned off.
 export function mountFilters(root, { initial = DEFAULT_FILTERS, onChange = () => {} }) {
   const doc = root.ownerDocument
   const el = (tag, className, text) => {
@@ -136,7 +151,31 @@ export function mountFilters(root, { initial = DEFAULT_FILTERS, onChange = () =>
     if (text != null) node.textContent = text
     return node
   }
-  let f = { ...initial }
+  let f = { ...initial, regions: [...(initial.regions ?? [])] }
+
+  // Region chips (B8): drawn from the server's regionCounts after each search.
+  const regionLabel = el('p', 'field-label', 'Region')
+  const regionRow = el('div', 'chip-row')
+  let region = null
+  regionLabel.hidden = true
+  function setRegionCounts(counts = []) {
+    const byKey = new Map(counts.filter((c) => REGION_KEYS.includes(c.key)).map((c) => [c.key, c]))
+    const keys = REGION_KEYS.filter((k) => byKey.has(k) || f.regions.includes(k))
+    regionRow.replaceChildren()
+    regionLabel.hidden = keys.length === 0
+    region = chipGroup(regionRow, {
+      options: keys.map((k) => ({
+        // Labels are our own region names (counts are numbers); textContent anyway.
+        label: `${byKey.get(k)?.label ?? k} (${byKey.get(k)?.count ?? 0})`,
+        value: k,
+        pressed: f.regions.includes(k),
+      })),
+      onChange: (values) => {
+        f = { ...f, regions: canonicalRegions(values) }
+        changed()
+      },
+    })
+  }
 
   const trainLabel = el('p', 'field-label', 'Train')
   const trainRow = el('div')
@@ -210,10 +249,11 @@ export function mountFilters(root, { initial = DEFAULT_FILTERS, onChange = () =>
     changed()
   })
 
-  root.replaceChildren(trainLabel, trainRow, win.row, stay.row, oneWay.row)
+  root.replaceChildren(regionLabel, regionRow, trainLabel, trainRow, win.row, stay.row, oneWay.row)
 
   // Put the state into the controls (after a change, a suggestion or Reset).
   function render() {
+    region?.set(f.regions)
     train.set([f.skipAcela && 'skipAcela', f.noOvernight && 'noOvernight'].filter(Boolean))
     const d = f.departAfter === null ? 0 : f.departAfter / QUARTER
     const b = f.backBefore === null ? DAY_QUARTERS : f.backBefore / QUARTER
@@ -237,6 +277,7 @@ export function mountFilters(root, { initial = DEFAULT_FILTERS, onChange = () =>
   render()
   return {
     get: () => ({ ...f }),
-    set: (next) => { f = { ...next }; render() },
+    set: (next) => { f = { ...next, regions: [...(next.regions ?? [])] }; render() },
+    setRegionCounts,
   }
 }

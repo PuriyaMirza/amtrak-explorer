@@ -53,3 +53,10 @@ export async function regionOf(sql, stopId) {
   const [row] = await sql`select state, region from station_regions where stop_id = ${stopId}`
   return { state: row?.state ?? null, regions: stationRegions(row?.region, stopId) }
 }
+
+// regionMap(sql) -> Map stop_id -> { state, regions } for every station with a
+// row (the finder, B8). One fixed query, no input.
+export async function regionMap(sql) {
+  const rows = await sql`select stop_id, state, region from station_regions`
+  return new Map(rows.map((r) => [r.stop_id, { state: r.state, regions: stationRegions(r.region, r.stop_id) }]))
+}

@@ -367,7 +367,13 @@ As v1, minus the sleeper pill:
   "Philadelphia, PA", with a highlight pill "Northeast Corridor" on the 29 main-line stations; the
   region name itself is not shown there, and the stop_id line is dropped (kept only if a station has
   no state). The eyebrow stays "FROM … · date · TIMES ET". The two feed "New Haven" stations (both
-  CT) got display names, New Haven Union Station (NHV) and New Haven State Street (STS). B3 shows the eyebrow
+  CT) got display names, New Haven Union Station (NHV) and New Haven State Street (STS).
+- **Region chips built 2026-12-13** (finder filters, first row): one chip per region that has any
+  round trip from home on those dates, with a count ("New England (48)") computed with every OTHER
+  filter applied, so the number says what tapping it would show. Multi-select = ANY of the chosen
+  regions. URL/API `region=ne,nec` (keys in `REGION_FILTERS`, strict on both sides). Each finder
+  destination now carries `state` + `regions`; `regionMap` (stations.js) is one extra query per
+  search, run alongside the two train queries. Empty state can suggest "Any region". B3 shows the eyebrow
   "<REGION> · <STATE>" (Northeast Corridor not used as the eyebrow).
 - Acceptance: every train station in `listStations` has a row (test against a fixture + a live count
   check in the PR); NYP is Mid-Atlantic + Northeast Corridor.

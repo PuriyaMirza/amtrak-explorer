@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_FILTERS, filtersFromQuery, filtersToParams, isFiltered, matchLine, suggestionLabel,
-  applySuggestion, windowLabel, clockLabel, hhmm } from '../filters.js'
+  applySuggestion, windowLabel, clockLabel, hhmm, FILTER_KEYS } from '../filters.js'
 import { finderParams } from '../finder.js'
 
 test('clockLabel and hhmm', () => {
@@ -11,9 +11,9 @@ test('clockLabel and hhmm', () => {
 })
 
 test('URL round trip: filters -> params -> filters', () => {
-  const f = { skipAcela: true, noOvernight: true, departAfter: 420, backBefore: 1320, minHours: 6, maxOneWay: 4 }
+  const f = { skipAcela: true, noOvernight: true, departAfter: 420, backBefore: 1320, minHours: 6, maxOneWay: 4, regions: ['nec', 'ne'] }
   const p = filtersToParams(f)
-  assert.deepEqual(p, { skipAcela: '1', noOvernight: '1', departAfter: '07:00', backBefore: '22:00', minHours: '6', maxOneWay: '4' })
+  assert.deepEqual(p, { skipAcela: '1', noOvernight: '1', departAfter: '07:00', backBefore: '22:00', minHours: '6', maxOneWay: '4', region: 'nec,ne' })
   assert.deepEqual(filtersFromQuery(new URLSearchParams(p).toString()), f)
   assert.deepEqual(filtersToParams(DEFAULT_FILTERS), {})
   assert.equal(isFiltered(DEFAULT_FILTERS), false)
@@ -66,4 +66,23 @@ test('suggestion chips: labels and applying them', () => {
   // An unknown key from the server is ignored, never shown or applied.
   assert.equal(suggestionLabel({ key: '<img>', value: 1, unlock: 1 }), null)
   assert.deepEqual(applySuggestion(f, { key: 'nope', value: 1 }), f)
+})
+
+// ---- B8: region chips ----
+
+test('B8: region in the URL: known keys only, canonical order, back out the same', () => {
+  const f = filtersFromQuery('?region=mw,ne,mw')
+  assert.deepEqual(f.regions, ['ne', 'mw'])
+  assert.equal(filtersToParams(f).region, 'ne,mw')
+  assert.deepEqual(filtersFromQuery('?region=ne,mars').regions, ['ne'])
+  for (const bad of ['NE', 'ne;x', '<img>', 'ne,,mw', '']) assert.deepEqual(filtersFromQuery(`?region=${encodeURIComponent(bad)}`).regions, [], bad)
+  assert.equal(isFiltered({ ...DEFAULT_FILTERS, regions: ['ca'] }), true)
+  assert.equal(filtersToParams(DEFAULT_FILTERS).region, undefined)
+  assert.ok(FILTER_KEYS.includes('region'))
+})
+
+test('B8: "Any region" suggestion clears the regions', () => {
+  const s = { key: 'region', value: null, unlock: 7 }
+  assert.equal(suggestionLabel(s), 'Any region +7')
+  assert.deepEqual(applySuggestion({ ...DEFAULT_FILTERS, regions: ['west'] }, s).regions, [])
 })

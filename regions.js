@@ -40,6 +40,15 @@ export const NEC_STATIONS = new Set([
   'RTE', 'BBY', 'BOS',
 ])
 
+// The finder's region chips (B8): a short URL key for each label, in chip
+// order. Keys are what GET /api/weekend?region= and the page URL carry.
+export const REGION_FILTERS = [
+  ['nec', 'Northeast Corridor'], ['ne', 'New England'], ['uny', 'Upstate NY'], ['ma', 'Mid-Atlantic'],
+  ['south', 'South'], ['mw', 'Midwest'], ['west', 'West'], ['ca', 'Canada'],
+]
+export const REGION_BY_KEY = Object.fromEntries(REGION_FILTERS)
+export const REGION_KEYS = REGION_FILTERS.map(([key]) => key)
+
 // The labels a station carries, its own region first:
 // stationRegions('Mid-Atlantic', 'NYP') -> ['Mid-Atlantic', 'Northeast Corridor'].
 // No region (a station missing from station_regions) -> [].

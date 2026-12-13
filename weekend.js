@@ -48,6 +48,8 @@ import {
   HOLIDAY_NOTE,
 } from './schedule.js'
 import { stationName } from './home-station.js'
+import { regionMap } from './stations.js'
+import { REGION_BY_KEY } from './regions.js'
 
 export const DEFAULT_PAIR_LIMIT = 10
 // Most trains listed per direction. The pairs are built from ALL trains; this
@@ -346,6 +348,8 @@ export const MIN_AWAY_MINUTES = 60
 //   backBefore           'HH:MM': return ARRIVES home at or before this, on the return date
 //   minHoursAtDestination  0-240 hours
 //   maxOneWayMinutes     30-1440: each leg at most this long
+//   regions              ['ne', 'nec', ...] (REGION_FILTERS keys): the destination
+//                        carries ANY of them (B8). Empty / absent = any region
 export function normalizeFinderFilters(raw = {}) {
   const fail = (msg) => { throw new Error(msg) }
   const f = {
@@ -355,6 +359,16 @@ export function normalizeFinderFilters(raw = {}) {
     backBefore: null,
     minHoursAtDestination: 0,
     maxOneWayMinutes: null,
+    regions: null,
+  }
+  if (raw.regions != null) {
+    if (!Array.isArray(raw.regions) || raw.regions.some((k) => !Object.hasOwn(REGION_BY_KEY, k))) {
+      fail('"regions" must be a list of region keys')
+    }
+    // canonical order, no duplicates, so equal filters give equal results
+    const wanted = new Set(raw.regions)
+    const keys = Object.keys(REGION_BY_KEY).filter((k) => wanted.has(k))
+    if (keys.length > 0) f.regions = keys
   }
   for (const name of ['departAfter', 'backBefore']) {
     if (raw[name] == null) continue
@@ -415,6 +429,7 @@ function loosenings(f) {
     if (m <= 600) out.push([{ key: 'maxOneWay', value: m / 60 }, { maxOneWayMinutes: m }, 'maxOneWay'])
     out.push([{ key: 'maxOneWay', value: null }, { maxOneWayMinutes: null }, 'maxOneWay'])
   }
+  if (f.regions !== null) out.push([{ key: 'region', value: null }, { regions: null }, 'region'])
   return out.map(([s, change, group]) => ({ suggestion: s, change, group: group ?? s.key }))
 }
 
@@ -454,7 +469,10 @@ export function matchDestinations(prepared, filters, { outDate, returnDate, with
     !(filters.maxOneWayMinutes !== null && t.durationMinutes > filters.maxOneWayMinutes)
   let clockChange = false
   const destinations = []
+  const regionNames = filters.regions === null || filters.regions === undefined
+    ? null : new Set(filters.regions.map((k) => REGION_BY_KEY[k]))
   for (const p of prepared) {
+    if (regionNames && !(p.station.regions ?? []).some((r) => regionNames.has(r))) continue
     const outTrains = p.outTrains.filter((t) => keepLeg(t) &&
       !(filters.departAfter !== null && clockLabelToMinutes(t.depart) < filters.departAfter))
     const backTrains = p.backTrains.filter((t) => keepLeg(t) &&
@@ -494,7 +512,9 @@ export function matchDestinations(prepared, filters, { outDate, returnDate, with
 //
 // Two queries in total (findDirectTrainsAll out and back), however many
 // destinations. Returns plain data:
-//   { from, outDate, returnDate, nights, destinations, total, matched, outsideFeed, notes }
+//   { from, outDate, returnDate, nights, destinations, total, matched, suggestions,
+//     regionCounts, outsideFeed, notes }
+// Each destination's station has `state` and `regions` (B8).
 // total   = destinations with at least one round trip and NO filters
 // matched = destinations left with the filters (destinations.length)
 export async function planWeekendAll(sql, { from, outDate, returnDate, filters, to = null } = {}) {
@@ -512,12 +532,19 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters, 
   const result = {
     from: { stop_id: home.stop_id, name: stationName(home.stop_id, home.name) },
     outDate, returnDate, nights,
-    destinations: [], total: 0, matched: 0, suggestions: [], outsideFeed: false, notes: [],
+    destinations: [], total: 0, matched: 0, suggestions: [], regionCounts: [], outsideFeed: false, notes: [],
   }
 
-  const [out, back] = await Promise.all([
+  // B8: every station's state + regions, fetched alongside the trains. A
+  // failed lookup is not fatal: no regions (and a region filter then matches
+  // nothing, which the empty state explains with "Any region").
+  const [out, back, regions] = await Promise.all([
     findDirectTrainsAll(sql, { stopId: home.stop_id, date: outDate, direction: 'from' }),
     findDirectTrainsAll(sql, { stopId: home.stop_id, date: returnDate, direction: 'to' }),
+    regionMap(sql).catch((err) => {
+      console.error('regionMap failed:', err)
+      return new Map()
+    }),
   ])
   if (out.outsideFeed || back.outsideFeed) {
     result.outsideFeed = true
@@ -532,14 +559,30 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters, 
     .filter((s) => backBy.has(s.station.stop_id))
     .filter((s) => Math.min(...s.trains.map((t) => t.durationMinutes)) > MIN_AWAY_MINUTES)
     .map((s) => ({
-      station: { ...s.station, name: stationName(s.station.stop_id, s.station.name) },
+      station: {
+        ...s.station,
+        name: stationName(s.station.stop_id, s.station.name),
+        state: regions.get(s.station.stop_id)?.state ?? null,
+        regions: regions.get(s.station.stop_id)?.regions ?? [],
+      },
       outTrains: s.trains,
       backTrains: backBy.get(s.station.stop_id),
     }))
 
   const dates = { outDate, returnDate }
   const pool = to === null ? prepared : prepared.filter((p) => p.station.stop_id === to)
-  result.total = matchDestinations(pool, normalizeFinderFilters({}), dates).destinations.length
+  const unfiltered = matchDestinations(pool, normalizeFinderFilters({}), dates).destinations
+  result.total = unfiltered.length
+  // B8 region chips: one per region that has any round trip at all (so chips
+  // don't come and go as other filters change), counted with every OTHER
+  // filter applied, so the number says what tapping it would show.
+  if (to === null) {
+    const present = new Set(unfiltered.flatMap((d) => d.station.regions))
+    const others = matchDestinations(pool, { ...f, regions: null }, dates).destinations
+    result.regionCounts = Object.entries(REGION_BY_KEY)
+      .filter(([, label]) => present.has(label))
+      .map(([key, label]) => ({ key, label, count: others.filter((d) => d.station.regions.includes(label)).length }))
+  }
   const { destinations, clockChange } = matchDestinations(pool, f, { ...dates, withPairs: to !== null })
   result.destinations = destinations
   result.matched = destinations.length

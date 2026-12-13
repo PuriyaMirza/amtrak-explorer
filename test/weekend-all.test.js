@@ -175,7 +175,7 @@ test('filters: minHoursAtDestination and maxOneWayMinutes', async () => {
 
 test('normalizeFinderFilters: unknown fields ignored, bad values rejected', () => {
   const f = normalizeFinderFilters({ skipAcela: true, evil: 'DROP TABLE', departAfter: '07:00' })
-  assert.deepEqual(Object.keys(f).sort(), ['backBefore', 'departAfter', 'maxOneWayMinutes', 'minHoursAtDestination', 'noOvernight', 'skipAcela'])
+  assert.deepEqual(Object.keys(f).sort(), ['backBefore', 'departAfter', 'maxOneWayMinutes', 'minHoursAtDestination', 'noOvernight', 'regions', 'skipAcela'])
   assert.equal(f.departAfter, 420)
   // Only a real boolean true turns a flag on.
   assert.equal(normalizeFinderFilters({ skipAcela: 'yes' }).skipAcela, false)
@@ -318,4 +318,67 @@ test('api/weekend: suggestions come back with the empty result', async () => {
   assert.equal(res.statusCode, 200)
   assert.equal(res.body.matched, 0)
   assert.deepEqual(res.body.suggestions, [{ key: 'departAfter', value: '21:30', unlock: 1 }])
+})
+
+// ---- B8: region filter + region chips ----
+
+const REGIONS = {
+  PHL: { state: 'PA', region: 'Mid-Atlantic' },
+  BOS: { state: 'MA', region: 'New England' },
+  CHI: { state: 'IL', region: 'Midwest' },
+  WIL: { state: 'DE', region: 'Mid-Atlantic' },
+}
+
+test('B8: destinations carry state + regions; regionCounts lists present regions in chip order', async () => {
+  const { r } = await finder({}, { regions: REGIONS })
+  const by = Object.fromEntries(r.destinations.map((d) => [d.station.stop_id, d.station]))
+  for (const id of ids(r)) assert.ok(Array.isArray(by[id].regions), id)
+  if (by.PHL) assert.deepEqual([by.PHL.state, by.PHL.regions], ['PA', ['Mid-Atlantic', 'Northeast Corridor']])
+  const labels = r.regionCounts.map((c) => c.label)
+  const order = ['Northeast Corridor', 'New England', 'Upstate NY', 'Mid-Atlantic', 'South', 'Midwest', 'West', 'Canada']
+  assert.deepEqual(labels, order.filter((l) => labels.includes(l)), 'chip order')
+  for (const c of r.regionCounts) {
+    assert.equal(c.count, r.destinations.filter((d) => d.station.regions.includes(c.label)).length, c.label)
+  }
+  assert.ok(!labels.includes('West'), 'a region with no round trip gets no chip')
+})
+
+test('B8: region filter keeps destinations in ANY chosen region; counts ignore the region filter itself', async () => {
+  const { r: all } = await finder({}, { regions: REGIONS })
+  const { r } = await finder({ regions: ['ma'] }, { regions: REGIONS })
+  assert.ok(r.destinations.length > 0)
+  for (const d of r.destinations) assert.ok(d.station.regions.includes('Mid-Atlantic'))
+  assert.equal(r.total, all.total)
+  assert.deepEqual(r.regionCounts, all.regionCounts)
+  const { r: two } = await finder({ regions: ['ma', 'mw'] }, { regions: REGIONS })
+  assert.ok(two.destinations.length >= r.destinations.length)
+})
+
+test('B8: a region with nothing -> empty state suggests "Any region"; bad keys rejected', async () => {
+  const { r } = await finder({ regions: ['west'] }, { regions: REGIONS })
+  assert.equal(r.matched, 0)
+  assert.deepEqual(r.suggestions.find((s) => s.key === 'region'), { key: 'region', value: null, unlock: r.total })
+  assert.throws(() => normalizeFinderFilters({ regions: ['ne', 'mars'] }), /region keys/)
+  assert.throws(() => normalizeFinderFilters({ regions: 'ne' }), /region keys/)
+  assert.deepEqual(normalizeFinderFilters({ regions: ['mw', 'ne', 'mw'] }).regions, ['ne', 'mw'])
+  assert.equal(normalizeFinderFilters({ regions: [] }).regions, null)
+})
+
+test('B8: the region lookup failing is not fatal (no regions, trips still listed)', async () => {
+  const sql = fakeSql({ stops: STOPS, fanOut: FAN_OUT })
+  const wrapped = async (strings, ...values) => {
+    if (strings.join('?').includes('from station_regions')) throw new Error('relation does not exist')
+    return sql(strings, ...values)
+  }
+  const r = await planWeekendAll(wrapped, { from: 'NYP', outDate: FRI, returnDate: SUN })
+  assert.ok(r.destinations.length > 0)
+  assert.deepEqual(r.regionCounts, [])
+})
+
+test('B8 API: ?region= checked strictly, passed as keys', async () => {
+  const ok = parseFinderQuery({ out: FRI, back: SUN, region: 'ne,nec' })
+  assert.deepEqual([ok.errors, ok.filters.regions], [[], ['ne', 'nec']])
+  for (const region of ['mars', 'NE', 'ne,', 'ne;drop', 'a'.repeat(50), 'ne,ne,ne,ne,ne,ne,ne,ne,ne']) {
+    assert.ok(parseFinderQuery({ out: FRI, back: SUN, region }).errors.length > 0, region)
+  }
 })
