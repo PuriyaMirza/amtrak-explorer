@@ -142,9 +142,7 @@ export async function initMap(container, {
   const { Map: MapLibreMap, Popup, NavigationControl } = lib
 
   const indigo = token('--surface-2', '#33308a')
-  const ink = token('--surface-1', '#1a1856')
   const paper = token('--surface-4', '#f2f1ea')
-  const lavender = token('--accent-1', '#c6c3f0')
 
   const map = new MapLibreMap({
     container,
@@ -199,7 +197,8 @@ export async function initMap(container, {
   })
   map.addLayer({
     id: 'home', type: 'circle', source: 'home',
-    paint: { 'circle-color': lavender, 'circle-radius': 8, 'circle-stroke-color': ink, 'circle-stroke-width': 2.5 },
+    // Almanac theme: dark dot, bronze ring, so it stands out on the light tiles.
+    paint: { 'circle-color': paper, 'circle-radius': 8, 'circle-stroke-color': indigo, 'circle-stroke-width': 2.5 },
   })
   // Invisible tap targets (see TAP_RADIUS): drawn fully transparent, but
   // MapLibre still reports them under a tap, so a near miss still counts.
