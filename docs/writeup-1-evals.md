@@ -12,8 +12,22 @@ Outline agreed 2026-12-13. Each section is filled from Puriya's own answers.
 Washington → New York trip on the Cardinal, which you can't board at Washington. -->
 
 ## 2. Measure first
-<!-- Baseline 27/40 (68%), schedule 0/13, before any fix (eval/RESULTS.md, 2026-10-23, prompt v1).
-Interview Q1: why measure before fixing? -->
+<!-- From Puriya's answer to Q1 (2026-12-13). Numbers: eval/RESULTS.md rows 2026-10-23 (v1)
+and 2026-10-24 (v3, scorer 1). Draft: edit freely. -->
+
+I knew what was broken: the assistant had no way to look up a timetable. The obvious move was to
+build that tool. I didn't, not first. I wanted two things before touching the fix.
+
+**A baseline metric.** I wrote 40 test questions with the answers I expected and ran them against
+the broken version: **27 of 40** passed, and **0 of 13** schedule questions. Without that number,
+"it's better now" would just be an opinion.
+
+**A check that the fix didn't break something else.** The same 40 questions covered more than
+schedules: easy lookups, ambiguous station names, and questions the assistant should refuse. After
+adding the schedule tools, schedules went to 12 of 13, while easy and ambiguous questions held at
+9 of 9 and 8 of 8. One refusal case did flag as broken. It turned out to be the test, not the
+assistant (section 4).
+
 
 ## 3. The method
 <!-- 42 hand-written cases, 4 categories; deterministic scoring, no LLM judge; named failure
