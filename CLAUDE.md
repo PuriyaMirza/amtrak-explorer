@@ -584,7 +584,8 @@ blocked on having enough data to say anything honest.
   Two prompt changes were evaluated in one run on purpose; nothing regressed. Known, accepted
   gap the run can't see: muddled "how many" headlines (`docs/HANDOFF.md`).
 
-**Three of the four recorded eval "failures" so far have been scorer bugs, not model bugs.**
+**Every failure recorded after the baseline (3 of 3) was a scorer bug, not a model bug.** (The
+baseline's 13 failures were real model failures. Fact-checked against `eval/RESULTS.md` 2026-12-13.)
 Read the answer text before believing a failure — and treat the evaluator as something that
 drifts and needs its own tests (`test/score-adversarial.test.js`, 80 fixtures).
 

@@ -1,30 +1,59 @@
-# Handoff: next session
+# Handoff: start here
 
-Written 2026-10-30, right after prompt v6 merged (PR #22, eval 42/42). Read this first, then
-`CLAUDE.md` (how to work, architecture, eval history) and `docs/PRD.md` (decisions, §7 browse).
+Updated **2026-12-13**, end of the browse-phase session. Read this, then `CLAUDE.md` (how to work,
+architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse spec).
 
-**Update 2026-12-12:** the browse components from the Stamp blues Figma sheet come first now
-(`docs/PRD.md` §7.1 v2: nine steps, one PR each; step 1, this spec, is done). B0 (Chip + Pill) and
-B4 (finder engine, `/api/weekend`), B5 (travel window, card 04) B1 (trip cards) and B6 (filters + empty
-state), B8 (regions), B2 (overnight leg timeline) and B9 (data freshness + B3 extras) are done: **the browse phase is complete** (2026-12-13). The next session is the write-up below.
+## Paste this to start the next session
 
-**Write-up #1 (roadmap D): the eval methodology.** It is Puriya's to write
-(PRD D12). See "Next session" below for what Claude does and doesn't do.
+> Read `docs/HANDOFF.md` and `CLAUDE.md`. Then tell me in 3 bullets where things stand and offer
+> me the choices under "What to do next". Don't start anything until I pick.
 
 ## Where things stand
 
-All merged to `main` and live on Vercel (behind SSO). Nothing open.
+- **Browse phase: done.** All nine PRD §7.1 v2 steps are merged to `main` and live on Vercel
+  (behind SSO). `npm test`: **437 pass**.
+- **Write-up #1 (roadmap D): paused** after section 2, at Puriya's request. Draft PR **#38** is
+  open (draft, don't merge): `docs/writeup-1-evals.md` + the "3 of 3" fact-check fix in
+  `CLAUDE.md` / this file. Development branch: `claude/modest-planck-6oloc0`.
+- **Prompt still v6**, eval 42/42 (2026-10-30). Nothing since touched the AI path.
 
-| PR | What |
+| PR | What shipped (browse phase, 2026-12-12/13) |
 |---|---|
-| #20 | PRD §7.1: browse components B1–B3 specced from the Stamp blues Figma sheet; map provider decided (MapLibre + OpenFreeMap) |
-| #21 | Search results escape every DB value (`searchResultsHtml`), tested |
-| #23 | **B3 destination header**: click a station in Search → trains from the home station today (fastest, median, trains/day, first–last, routes). `destination.js`, `GET /api/destination` |
-| #24 | **Station map** (card 03): MapLibre 6.13.0 + OpenFreeMap. Pin tap → preview popup; cluster tap → stations as dropdowns; 44 px tap targets. `map.js`, `stations.js`, `GET /api/stations` |
-| #22 | **Prompt v6**: current New York time (server clock) so "next train" works; "- " lines render as real bullets. Scorer v4 (`toolInputHas`). **Eval 42/42** |
+| #29 | PRD §7.1 v2: every Stamp blues component specced against real data |
+| #30, #31 | B0 chips/pills; B4 Weekend finder engine (`/api/weekend`) |
+| #32, #33 | B5 travel window (card 04); B1 trip cards |
+| #34, #35 | B6 filters + empty state; B8 regions (`station_regions` table, "Philadelphia, PA", region chips) |
+| #36, #37 | B2 "Stops" timeline (`/api/trip`); B9 freshness line (`feed_info`, `/api/feed`), Show on map, "~86 mi est." tile |
 
-`npm test`: **335 pass**. Live check 2026-10-30 08:04: "When is the next train to Boston?"
-looked up NYP → BOS "after 08:04" and listed the 9:00 AM onward.
+Database changes this phase (Neon, both additive): `station_regions` (525 rows,
+`sql/002_station_regions.sql`) and `feed_info` (1 row, `sql/003_feed_info.sql`).
+
+## What to do next (Puriya picks)
+
+1. **Resume the write-up** (roadmap D; it is Puriya's to write, Claude interviews and fact-checks).
+   Next is **interview question 2, for section 3:** why fixed-rule scoring instead of an AI judge,
+   and what that costs. The PRD credits D9 (no LLM judge) to Claude, so ask whether it was his
+   call or one he agrees with. Decided already: repo draft (publish to the site later),
+   ~800–1,200 words + one table, screenshots instead of links. Section 2 is done.
+2. **Inert RLS on `events`:** RLS is on with zero policies and the functions connect as the
+   owner, so it protects nothing. Decide: drop it, or keep it with a comment. Small.
+3. **Raw feed name in a note:** `/api/destination` notes still say "Ny Moynihan Train Hall At
+   Penn Station" (the "started the evening before" note from `findDirectTrains`) instead of
+   "New York Penn Station". Small fix, but `schedule.js` notes also reach the ask box, so run
+   `npm test` and check whether an eval case reads that text.
+4. **Structural eval checks:** rewrite schedule cases to assert tool inputs (like v6's
+   `toolInputHas`), so they can't drift with wording. Needs an eval run on the Mac.
+
+Fact-check already done, don't repeat it: the write-up claim is "every failure after the
+baseline (3 of 3) was the scorer, not the model". The baseline's 13 failures were real.
+
+## Things noticed, not fixed
+
+- Toronto shows 0 trains from NYP (marked unavailable; possibly the border crossing). Unchecked.
+- The finder's "best" pair can pick a very early or overnight train (most hours at the
+  destination wins). Filters cover it; a "sensible hours" default was never decided.
+- "Show on map" was tested with a stubbed map only (the map CDN is blocked in cloud sessions);
+  confirm on the preview that it flies to the station and opens the popup.
 
 **Evals** (`eval/RESULTS.md`, all run locally on Puriya's Mac):
 
@@ -38,7 +67,7 @@ looked up NYP → BOS "after 08:04" and listed the 9:00 AM onward.
 | 10-26 | v5 | 3 | 41/41 | 14/14 | Scorer v3; nothing else moved |
 | 10-30 | v6 | 4 | **42/42** | 15/15 | Current time + bullets; new structural case passes |
 
-## Next session: write-up #1, eval methodology (roadmap D)
+## Write-up #1 reference (roadmap D): role, outline, raw material
 
 **Goal:** a piece Puriya can point an interviewer to that proves "I shipped an AI feature and I
 know how to tell if it's getting worse" (`CLAUDE.md`, "Why this exists"). The app proves you can
@@ -66,7 +95,7 @@ build; the write-up proves you can think about quality and measurement.
 2. The baseline: 27/40 before any fix, with schedule questions at 0/13. Why measure first (D1).
 3. The method: 40 → 42 hand-written cases in 4 categories, deterministic scoring with no LLM
    judge (D9), a named failure taxonomy, prompt version recorded on every run.
-4. The twist: **three of the four recorded failures were the scorer, not the model.**
+4. The twist: **every failure after the baseline (3 of 3) was the scorer, not the model.**
    The Cardinal case as the centrepiece (below).
 5. What the eval can't see, and what covers it: rendered page (`render-answer.test.js`),
    coherent summaries (the accepted headline issue).
@@ -76,8 +105,8 @@ build; the write-up proves you can think about quality and measurement.
 
 **Raw material** (every number below is in the repo; re-check before quoting):
 - **The run log tells two stories.** The aggregate (27 → 42/42) says "the prompt got better".
-  The scorer story says "I understand measurement": tell it as "the evaluator was wrong three
-  times out of four", not just "27 → 42".
+  The scorer story says "I understand measurement": tell it as "every failure after the baseline
+  (3 of 3) was the evaluator", not just "27 → 42".
 - **The strongest single case: `cardinal-no-boarding-was-nyc`, three outcomes on one
   question.** v1 said "Yes" to a trip you physically cannot board (ungrounded, sounded right).
   v5 said no, named the boarding restriction, and offered alternatives. Then the *scorer*
