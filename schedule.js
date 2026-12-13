@@ -29,6 +29,8 @@
 // Times are returned exactly as the feed gives them. Every time in this feed
 // is US Eastern, even at Chicago or Los Angeles (see TIMEZONE_NOTE).
 
+import { stationName } from './home-station.js'
+
 export const FEED_TIMEZONE = 'America/New_York'
 
 const SECONDS_PER_DAY = 86400
@@ -221,7 +223,9 @@ export async function findStationById(sql, id) {
 //   trains      the usable trains on that date, sorted by departure, deduped
 //   restricted  legs that can't be used (no boarding / no getting off), any date
 //   startedEarlierDay  how many trains started their trip the evening before
-export function legsToTrains(legs, { requested, after = null, before = null, route = null }) {
+//   withTripId  add `tripId` to each train (the Weekend finder's B2 timeline
+//               needs it). Off by default, so the ask tools' output is unchanged.
+export function legsToTrains(legs, { requested, after = null, before = null, route = null, withTripId = false }) {
   const routeFilter = route ? route.toLowerCase() : null
   const seen = new Set()
   const trains = []
@@ -268,6 +272,7 @@ export function legsToTrains(legs, { requested, after = null, before = null, rou
       duration: formatDuration(durationMinutes),
       overnight: arriveDayOffset > 0,
       serviceDate: toIso(serviceDate),
+      ...(withTripId && leg.trip_id != null ? { tripId: String(leg.trip_id) } : {}),
       // sort keys, removed before returning
       _depart: departSecs,
       _arrive: arriveSecs,
@@ -559,6 +564,7 @@ export async function findDirectTrainsAll(sql, { stopId, date, direction }) {
     ? await sql`
       select /* legs all: from */
         s.stop_id as other_id, s.stop_name as other_name, s.stop_timezone as other_tz,
+        t.trip_id::text as trip_id,
         t.trip_short_name::text as train,
         r.route_long_name as route,
         split_part(a.departure_time, ':', 1)::int * 3600
@@ -586,6 +592,7 @@ export async function findDirectTrainsAll(sql, { stopId, date, direction }) {
     : await sql`
       select /* legs all: to */
         s.stop_id as other_id, s.stop_name as other_name, s.stop_timezone as other_tz,
+        t.trip_id::text as trip_id,
         t.trip_short_name::text as train,
         r.route_long_name as route,
         split_part(a.departure_time, ':', 1)::int * 3600
@@ -624,8 +631,83 @@ export async function findDirectTrainsAll(sql, { stopId, date, direction }) {
     groups.get(leg.other_id).legs.push(leg)
   }
   for (const [, g] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
-    const { trains } = legsToTrains(g.legs, { requested })
+    const { trains } = legsToTrains(g.legs, { requested, withTripId: true })
     if (trains.length > 0) result.stations.push({ station: g.station, trains })
   }
   return result
+}
+
+// ---------------------------------------------------------------------------
+// tripStops (PRD §7.1 B2): every stop of one trip between two stations
+// ---------------------------------------------------------------------------
+
+// tripStops(sql, { tripId, from, to })
+//   tripId    a trips.trip_id the finder returned for that day's train (a train
+//             number has several trips with slightly different times, one per
+//             calendar window, so the id, not the number, picks the timetable)
+//   from, to  stop_ids; `from` must come before `to` on the trip
+//
+// Times and day offsets are counted from the PHYSICAL day you board at `from`
+// (the service-day rule at the top of this file): train 66 boarded at New York
+// at "29:44:00" shows 5:44 AM with no "+1 day", and Boston at 10:05 AM, also +0.
+// Each stop shows its departure time, the last one its arrival time.
+//
+// Returns { ok, train, route, stops, durationMinutes, duration, otherTimezones }
+//   stops = [{ stopId, name, time, dayOffset, timezone, waitMinutes? }], `from` first,
+//   `to` last; waitMinutes only on a middle stop the train sits at for 15+ min
+//   otherTimezones = names of stops whose own clock is not Eastern (all feed
+//   times are Eastern; the page says so)
+// `ok` is false (and stops empty) when the trip doesn't run from -> to.
+// One fixed query; tripId goes in as a bound parameter.
+const LONG_WAIT_SECONDS = 15 * 60
+
+export async function tripStops(sql, { tripId, from, to }) {
+  const rows = await sql`
+    select /* trip stops */
+      st.stop_id, s.stop_name, s.stop_timezone,
+      t.trip_short_name::text as train, r.route_long_name as route,
+      split_part(st.arrival_time, ':', 1)::int * 3600
+        + split_part(st.arrival_time, ':', 2)::int * 60
+        + split_part(st.arrival_time, ':', 3)::int as arr_secs,
+      split_part(st.departure_time, ':', 1)::int * 3600
+        + split_part(st.departure_time, ':', 2)::int * 60
+        + split_part(st.departure_time, ':', 3)::int as dep_secs
+    from stop_times st
+    join stops s on s.stop_id = st.stop_id
+    join trips t on t.trip_id = st.trip_id
+    join routes r on r.route_id = t.route_id
+    where st.trip_id = ${tripId}
+    order by st.stop_sequence`
+  const empty = { ok: false, train: null, route: null, stops: [], durationMinutes: null, duration: null, otherTimezones: [] }
+  const start = rows.findIndex((r) => r.stop_id === from)
+  const end = start < 0 ? -1 : rows.findIndex((r, i) => i > start && r.stop_id === to)
+  if (start < 0 || end < 0) return empty
+
+  const leg = rows.slice(start, end + 1)
+  const boardSecs = Number(leg[0].dep_secs)
+  const base = Math.floor(boardSecs / SECONDS_PER_DAY) * SECONDS_PER_DAY // the physical boarding day
+  const stops = leg.map((r, i) => {
+    const secs = (i === leg.length - 1 ? Number(r.arr_secs) : Number(r.dep_secs)) - base
+    return {
+      stopId: r.stop_id,
+      name: stationName(r.stop_id, r.stop_name),
+      time: formatClock(secs),
+      dayOffset: Math.floor(secs / SECONDS_PER_DAY),
+      timezone: r.stop_timezone ?? null,
+      // a long stop between the ends (train 66 sits at Philadelphia ~3 h)
+      ...(i > 0 && i < leg.length - 1 && Number(r.dep_secs) - Number(r.arr_secs) >= LONG_WAIT_SECONDS
+        ? { waitMinutes: Math.round((Number(r.dep_secs) - Number(r.arr_secs)) / 60) }
+        : {}),
+    }
+  })
+  const durationMinutes = Math.round((Number(leg.at(-1).arr_secs) - boardSecs) / 60)
+  return {
+    ok: true,
+    train: String(leg[0].train),
+    route: leg[0].route,
+    stops,
+    durationMinutes,
+    duration: formatDuration(durationMinutes),
+    otherTimezones: stops.filter((x) => x.timezone && x.timezone !== FEED_TIMEZONE).map((x) => x.name),
+  }
 }

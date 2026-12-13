@@ -267,6 +267,12 @@ export function mountFinder(root, {
           if (!d) throw new Error('no pairs')
           return { pairs: d.pairs, best: d.best }
         },
+        // One leg's stops (B2). Out = home -> here, back = here -> home.
+        loadStops: (which) => {
+          const [from, to] = which === 'out'
+            ? [result.from.stop_id, dest.station.stop_id] : [dest.station.stop_id, result.from.stop_id]
+          return fetchJson(`/api/trip?${new URLSearchParams({ trip: dest.best[which].tripId, from, to })}`)
+        },
         onOpen: (kind) => onCard(kind, dest, position),
       }))
     })

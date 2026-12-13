@@ -34,6 +34,7 @@ export const dayOffsetLabel = (n) => (n > 0 ? `+${n} day${n > 1 ? 's' : ''}` : n
 function legModel(label, iso, t) {
   return {
     label,
+    tripId: t.tripId ?? null, // B2: the "Stops" timeline needs it (finder results only)
     date: legDate(iso),
     depart: t.depart,
     arrive: t.arrive,
@@ -84,6 +85,35 @@ export function pairRowModel(pair, best) {
   }
 }
 
+// B2: one leg's stops (GET /api/trip) → the timeline's rows. The two ends are
+// full rows; with more than `maxMiddle` stops between them, the middle starts
+// folded behind a "N stops" button. A "+1 day" pill goes on the first stop past
+// each midnight, counted from the boarding day (the server's dayOffset). A stop
+// the train sits at for 15+ min says so (train 66: ~3 h at Philadelphia).
+export const TIMELINE_MAX_MIDDLE = 8
+export function timelineModel(trip, { maxMiddle = TIMELINE_MAX_MIDDLE } = {}) {
+  const rows = trip.stops.map((s, i) => ({
+    name: s.name,
+    time: s.time,
+    kind: i === 0 || i === trip.stops.length - 1 ? 'end' : 'middle',
+    // ...and always on the last stop, which stays visible when the middle is folded
+    dayPill: i > 0 && (s.dayOffset > trip.stops[i - 1].dayOffset || i === trip.stops.length - 1)
+      ? dayOffsetLabel(s.dayOffset) : null,
+    wait: s.waitMinutes ? `${durationLabel(s.waitMinutes)} stop` : null,
+  }))
+  const middle = Math.max(0, rows.length - 2)
+  const tz = trip.otherTimezones ?? []
+  return {
+    rows,
+    folded: middle > maxMiddle,
+    foldLabel: middle > maxMiddle ? `${middle} stops` : null,
+    summary: `Train ${trip.train} · ${middle === 0 ? 'nonstop' : `${middle} stop${middle > 1 ? 's' : ''}`} · ${trip.duration.replace(/^0h /, '')}`,
+    tzNote: tz.length > 0
+      ? `All times Eastern (ET), including ${tz.join(', ')}.`
+      : 'All times Eastern (ET).',
+  }
+}
+
 // The first page mixes distances (Puriya 2026-12-12): 2 places 1–2 h away,
 // 2 places 2–3 h, 1 place 3–5 h, by the fastest direct train (fastestMinutes,
 // the same measure as the server's 1-hour cutoff). Within a band, the places
@@ -121,10 +151,12 @@ export const longestStay = (destinations) =>
 // The DOM part (browser only)
 // ---------------------------------------------------------------------------
 
-// renderTripCard(doc, model, { loadPairs, onOpen })
+// renderTripCard(doc, model, { loadPairs, loadStops, onOpen })
 //   loadPairs() → Promise<{ pairs, best }>: every pair for this destination (GET /api/weekend?to=)
-//   onOpen(kind) → logging hook ('more' | 'amtrak')
-export function renderTripCard(doc, m, { loadPairs, onOpen = () => {} }) {
+//   loadStops(leg) → Promise<trip>: one leg's stops (GET /api/trip), leg = 'out' | 'back'.
+//     Without it (or without a tripId on the leg) there is no "Stops" button.
+//   onOpen(kind) → logging hook ('more' | 'amtrak' | 'stops')
+export function renderTripCard(doc, m, { loadPairs, loadStops = null, onOpen = () => {} }) {
   const el = (tag, className, text) => {
     const node = doc.createElement(tag)
     if (className) node.className = className
@@ -145,7 +177,7 @@ export function renderTripCard(doc, m, { loadPairs, onOpen = () => {} }) {
   head.append(title, tags)
   card.append(head)
 
-  for (const leg of [m.out, m.back]) {
+  for (const [which, leg] of [['out', m.out], ['back', m.back]]) {
     const row = el('div', 'trip-leg')
     const when = el('div', 'trip-when')
     when.append(el('span', 'trip-label', leg.label), el('span', 'trip-date', leg.date))
@@ -159,6 +191,7 @@ export function renderTripCard(doc, m, { loadPairs, onOpen = () => {} }) {
     body.append(times, sub)
     row.append(when, body)
     card.append(row)
+    if (loadStops && leg.tripId) card.append(...stopsToggle(el, () => loadStops(which), () => onOpen('stops')))
   }
 
   const stay = el('div', 'trip-stay')
@@ -214,4 +247,54 @@ export function renderTripCard(doc, m, { loadPairs, onOpen = () => {} }) {
   }
   card.append(actions)
   return card
+}
+
+// The "Stops" button under one leg and its timeline (B2), loaded on first open.
+function stopsToggle(el, load, onFirstOpen) {
+  const button = el('button', 'trip-stops-button', 'Stops')
+  button.type = 'button'
+  button.setAttribute('aria-expanded', 'false')
+  const box = el('div', 'trip-stops')
+  box.hidden = true
+  let loaded = false
+  button.addEventListener('click', async () => {
+    const open = button.getAttribute('aria-expanded') !== 'true'
+    button.setAttribute('aria-expanded', String(open))
+    box.hidden = !open
+    if (!open || loaded) return
+    onFirstOpen()
+    box.replaceChildren(el('p', 'status', 'Loading…'))
+    try {
+      const t = timelineModel(await load())
+      loaded = true
+      const list = el('ol', 'timeline')
+      const middles = []
+      for (const r of t.rows) {
+        const li = el('li', `timeline-stop timeline-stop--${r.kind}`)
+        const time = el('span', 'timeline-time', r.time)
+        const name = el('span', 'timeline-name', r.name)
+        if (r.dayPill) name.append(' ', el('span', 'pill pill--highlight', r.dayPill))
+        if (r.wait) name.append(' ', el('span', 'meta', r.wait))
+        li.append(time, name)
+        if (r.kind === 'middle') middles.push(li)
+        list.append(li)
+      }
+      if (t.folded) {
+        for (const li of middles) li.hidden = true
+        const unfold = el('button', 'timeline-unfold', `Show ${t.foldLabel}`)
+        unfold.type = 'button'
+        unfold.addEventListener('click', () => {
+          for (const li of middles) li.hidden = false
+          unfold.parentElement.remove()
+        })
+        const holder = el('li', 'timeline-stop timeline-stop--fold')
+        holder.append(unfold)
+        list.firstChild.after(holder)
+      }
+      box.replaceChildren(el('p', 'timeline-summary', t.summary), list, el('p', 'answer-note', t.tzNote))
+    } catch {
+      box.replaceChildren(el('p', 'status error', "Couldn't load the stops. Try again."))
+    }
+  })
+  return [button, box]
 }

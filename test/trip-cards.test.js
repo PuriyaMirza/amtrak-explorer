@@ -1,7 +1,7 @@
 // Tests the pure half of trip-cards.js (PRD §7.1 B1). The DOM half is checked in a browser.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { durationLabel, legDate, dayOffsetLabel, tripCardModel, pairRowModel, longestStay, featuredOrder } from '../trip-cards.js'
+import { durationLabel, legDate, dayOffsetLabel, tripCardModel, pairRowModel, longestStay, featuredOrder, timelineModel } from '../trip-cards.js'
 
 const leg = (train, route, depart, arrive, duration, arriveDayOffset = 0) =>
   ({ train, route, depart, arrive, duration, arriveDayOffset })
@@ -27,7 +27,7 @@ test('tripCardModel: the card strings for a best pair', () => {
   const m = tripCardModel(PHL, { ...dates, longestMinutes: 6378 })
   assert.equal(m.name, 'Philadelphia')
   assert.equal(m.pill, 'Acela')
-  assert.deepEqual(m.out, { label: 'OUT', date: 'Fri Dec 18', depart: '5:00 PM', arrive: '6:09 PM',
+  assert.deepEqual(m.out, { label: 'OUT', tripId: null, date: 'Fri Dec 18', depart: '5:00 PM', arrive: '6:09 PM',
     arrivePill: null, train: 'Train 2167 · Acela', duration: '1h 9m' })
   assert.equal(m.back.date, 'Sun Dec 20')
   assert.equal(m.back.arrivePill, '+1 day')
@@ -121,4 +121,38 @@ test('B8: title is "Name, ST" with no stop id; without a state, the stop id stay
   const without = tripCardModel(PHL, { ...dates, longestMinutes: 6378 })
   assert.deepEqual([without.title, without.showStopId], ['Philadelphia', true])
   assert.equal(withState.pill, PHL.best.out.route, 'the route pill is unchanged')
+})
+
+// ---- B2: the leg timeline ----
+const stop = (name, time, dayOffset = 0, extra = {}) => ({ stopId: name.slice(0, 3).toUpperCase(), name, time, dayOffset, ...extra })
+
+test('timelineModel: +1 day pill on the first stop past midnight only; long stops say so', () => {
+  const t = timelineModel({
+    train: '66', duration: '12h 05m', otherTimezones: [],
+    stops: [
+      stop('Washington Union Station', '10:00 PM'),
+      stop('Philadelphia', '3:25 AM', 1, { waitMinutes: 183 }),
+      stop('New York Penn Station', '5:44 AM', 1, { waitMinutes: 20 }),
+      stop('Boston South Station', '10:05 AM', 1),
+    ],
+  })
+  assert.deepEqual(t.rows.map((r) => [r.kind, r.dayPill, r.wait]), [
+    ['end', null, null], ['middle', '+1 day', '3h 3m stop'], ['middle', null, '20m stop'], ['end', '+1 day', null],
+  ])
+  assert.equal(t.summary, 'Train 66 · 2 stops · 12h 05m')
+  assert.equal(t.folded, false)
+  assert.equal(t.tzNote, 'All times Eastern (ET).')
+})
+
+test('timelineModel: more than 8 middle stops fold; other time zones are named; nonstop', () => {
+  const stops = [stop('New York Penn Station', '3:40 PM'),
+    ...Array.from({ length: 9 }, (_, i) => stop(`Stop ${i}`, '6:00 PM')),
+    stop('Chicago Union Station', '9:45 AM', 1)]
+  const t = timelineModel({ train: '49', duration: '18h 05m', otherTimezones: ['Chicago Union Station'], stops })
+  assert.equal(t.folded, true)
+  assert.equal(t.foldLabel, '9 stops')
+  assert.equal(t.rows.at(-1).dayPill, '+1 day')
+  assert.equal(t.tzNote, 'All times Eastern (ET), including Chicago Union Station.')
+  assert.equal(timelineModel({ train: '1', duration: '0h 50m', stops: stops.slice(0, 1).concat(stops.at(-1)) }).summary,
+    'Train 1 · nonstop · 50m')
 })

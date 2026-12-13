@@ -484,8 +484,10 @@ export function matchDestinations(prepared, filters, { outDate, returnDate, with
     if (paired.candidates.length === 0) continue
     if (paired.clockChange) clockChange = true
     const top = paired.candidates.reduce((a, b) => (b.minutes > a.minutes ? b : a))
+    // tripId (finder only) lets the card load the leg's stops from /api/trip (B2)
+    const leg = (t) => (t.tripId ? { ...slim(t), tripId: t.tripId } : slim(t))
     const pairOf = (c) => ({
-      out: slim(c.outTrain), back: slim(c.backTrain),
+      out: leg(c.outTrain), back: leg(c.backTrain),
       hoursAtDestination: hoursOf(c.minutes), minutesAtDestination: c.minutes,
     })
     const destination = {

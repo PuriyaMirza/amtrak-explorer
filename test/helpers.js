@@ -46,6 +46,7 @@ export function textResponse(text, usage = { input_tokens: 150, output_tokens: 3
 //     the same id/name matching the real query does), `legs` (an object keyed
 //     "FROM>TO" -> rows shaped like the legs query's output), `window`
 //     (the feed's first/last calendar day)
+//   tripStops (schedule.js): `tripRows`, keyed trip id -> stop rows
 //   regionOf (stations.js): `regions`, keyed stop_id -> { state, region }
 //   weekend finder (findDirectTrainsAll): `fanOut`, keyed "from:NYP" / "to:NYP"
 //     -> rows shaped like the legs query plus other_id / other_name / other_tz
@@ -59,6 +60,7 @@ export function fakeSql({
   fail = null,
   insertFail = null,
   regions = {},
+  tripRows = {},
 } = {}) {
   const calls = []
   const sql = async (strings, ...values) => {
@@ -71,6 +73,8 @@ export function fakeSql({
       if (values.length === 0) return Object.entries(regions).map(([stop_id, r]) => ({ stop_id, ...r }))
       return regions[values[0]] ? [regions[values[0]]] : []
     }
+    // schedule.js tripStops. values = [tripId]; tripRows = { '123': rows in stop_sequence order }
+    if (text.includes('/* trip stops */')) return tripRows[values[0]] ?? []
     if (text.includes('from stops s')) return stations
     if (text.includes('from routes r')) return routes
     // schedule.js: station lookup. values = [lookup, pattern]; the pattern is
