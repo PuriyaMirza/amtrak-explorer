@@ -362,7 +362,12 @@ As v1, minus the sleeper pill:
 - `listStations` and `destinationSummary` return `state` and `regions[]` (built 2026-12-13: `regions`
   = own region, then 'Northeast Corridor' if on the main line; `listStations` left-joins so a missing
   row never hides a pin; `destinationSummary` looks the region up via `regionOf` in `stations.js` and
-  still returns its numbers if that lookup fails). B3 shows the eyebrow
+  still returns its numbers if that lookup fails).
+- **B3 header built 2026-12-13, Puriya's layout** (not the eyebrow above): the name becomes
+  "Philadelphia, PA", with a highlight pill "Northeast Corridor" on the 29 main-line stations; the
+  region name itself is not shown there, and the stop_id line is dropped (kept only if a station has
+  no state). The eyebrow stays "FROM … · date · TIMES ET". The two feed "New Haven" stations (both
+  CT) got display names, New Haven Union Station (NHV) and New Haven State Street (STS). B3 shows the eyebrow
   "<REGION> · <STATE>" (Northeast Corridor not used as the eyebrow).
 - Acceptance: every train station in `listStations` has a row (test against a fixture + a live count
   check in the PR); NYP is Mid-Atlantic + Northeast Corridor.

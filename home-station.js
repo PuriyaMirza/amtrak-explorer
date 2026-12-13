@@ -14,13 +14,17 @@ export const DEFAULT_HOME_STATION = { stop_id: 'NYP', name: 'New York Penn Stati
 export const STORAGE_KEY = 'amtrak_home_station'
 
 // Our names for stations whose feed name is unclear. "Boston" is the feed's
-// name for THREE stations, so without these the picker shows three
+// name for THREE stations (and "New Haven" for two), so without these the picker shows three
 // identical rows. Used by the picker and by the server's prompt.
 export const STATION_NAMES = {
   NYP: DEFAULT_HOME_STATION.name,
   BOS: 'Boston South Station',
   BBY: 'Boston Back Bay',
   BON: 'Boston North Station',
+  // Both "New Haven" in the feed, both CT: the destination header shows
+  // "Name, ST" with no stop_id (B8), so they need different names.
+  NHV: 'New Haven Union Station',
+  STS: 'New Haven State Street',
 }
 
 // The name to show for a station: ours if we have one, else the feed's.
