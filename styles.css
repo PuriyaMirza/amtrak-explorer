@@ -34,8 +34,8 @@ a:hover { color: #d9b98a; }
 /* Dot map background (dots-full.svg + marker overlay). Fixed, one screen tall,
    behind all content. The first screen is the map; the sheet scrolls over it. */
 .dotmap { position: fixed; top: 0; left: 0; right: 0; height: 100vh; pointer-events: none; z-index: 0; }
-.dotmap img, .dotmap svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.dotmap img { object-fit: cover; }   /* must match the overlay's xMidYMid slice */
+.dotmap img, .dotmap svg, .dotmap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.dotmap img { object-fit: cover; }   /* must match the overlay's xMidYMid slice and dotmap-motion.js */
 @keyframes glow { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
 .glow { animation: glow 4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .glow { animation: none; } }

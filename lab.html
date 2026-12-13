@@ -44,7 +44,7 @@
 
   <div class="tune" id="tune" hidden>
     <label>Pulse speed <input id="speed" type="range" min="5" max="80" value="20"> <span id="speed-v"></span></label>
-    <label>Pulse strength <input id="gain" type="range" min="50" max="300" value="180"> <span id="gain-v"></span></label>
+    <label>Pulse strength <input id="gain" type="range" min="50" max="300" value="120"> <span id="gain-v"></span></label>
   </div>
 
 <script>
@@ -54,7 +54,7 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   const canvas = document.getElementById('glints')
   const note = document.getElementById('note')
-  const state = { mode: 'pulse', speed: 20, spark: 0, gain: 1.8, frame: 0, t: 0 } // pulses only (Puriya's pick)
+  const state = { mode: 'pulse', speed: 20, spark: 0, gain: 1.2, frame: 0, t: 0 } // pulses only (Puriya's pick)
 
   // ---- mode buttons, ?mode= kept in the URL so a link opens the same take ----
   const buttons = [...document.querySelectorAll('[data-mode]')]
