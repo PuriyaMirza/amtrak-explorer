@@ -39,17 +39,11 @@
 
   <div class="head">
     <h1>Motion lab</h1>
-    <p id="note">Three takes on moving light over the dot map. The dots underneath are the exact dots-full.svg; only the highlights move, at 24 frames a second.</p>
-    <div class="modes" role="group" aria-label="Motion">
-      <button type="button" data-mode="pulse">Pulses</button>
-      <button type="button" data-mode="sparkle">Sparkle</button>
-      <button type="button" data-mode="both">Both</button>
-    </div>
+    <p id="note">Slow pulses of light along the rail lines. The dots underneath are the exact dots-full.svg; only the highlights move, at 24 frames a second.</p>
   </div>
 
   <div class="tune" id="tune" hidden>
-    <label>Pulse speed <input id="speed" type="range" min="10" max="200" value="60"> <span id="speed-v"></span></label>
-    <label>Sparkle <input id="spark" type="range" min="0" max="100" value="50"> <span id="spark-v"></span></label>
+    <label>Pulse speed <input id="speed" type="range" min="5" max="80" value="20"> <span id="speed-v"></span></label>
   </div>
 
 <script>
@@ -59,8 +53,7 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   const canvas = document.getElementById('glints')
   const note = document.getElementById('note')
-  const state = { mode: ['pulse', 'sparkle', 'both'].includes(qs.get('mode')) ? qs.get('mode') : 'both',
-    speed: 60, spark: 0.5, frame: 0, t: 0 }
+  const state = { mode: 'pulse', speed: 20, spark: 0, frame: 0, t: 0 } // pulses only (Puriya's pick)
 
   // ---- mode buttons, ?mode= kept in the URL so a link opens the same take ----
   const buttons = [...document.querySelectorAll('[data-mode]')]
@@ -82,7 +75,6 @@
   }
   if (qs.has('tune')) document.getElementById('tune').hidden = false
   bind('speed', 'speed', (v) => v, (v) => v + ' px/s')
-  bind('spark', 'spark', (v) => v / 100, (v) => String(v))
 
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false })
   if (!gl) { note.textContent = 'This browser has no WebGL, so the map stays still.'; canvas.remove() }
