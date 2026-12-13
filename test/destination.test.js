@@ -184,3 +184,23 @@ test('no station_regions row, or the lookup failing, still returns the numbers',
   const s2 = await destinationSummary(sql, { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
   assert.deepEqual([s2.to.state, s2.to.regions, s2.trainsPerDay], [null, [], 5])
 })
+
+// ---- B9: the distance estimate ----
+
+test('B9: a matched pair carries legMiles; none (null) without a train or on a failure', async () => {
+  const miles = { 'NYP>BOS': { train: '1168', stops: '14', miles: 207.1 } }
+  const s = await destinationSummary(fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS }, miles }),
+    { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.deepEqual(s.distance, { miles: 207, stops: 14, train: '1168' })
+  const none = await destinationSummary(sqlFor(), { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.equal(none.distance, null)
+  // the lookup failing leaves the numbers intact
+  const base = sqlFor()
+  const flaky = async (strings, ...values) => {
+    if (strings.join('?').includes('/* leg miles */')) throw new Error('boom')
+    return base(strings, ...values)
+  }
+  const f = await destinationSummary(flaky, { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.equal(f.distance, null)
+  assert.equal(f.trainsPerDay, 5)
+})

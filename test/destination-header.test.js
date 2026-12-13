@@ -121,3 +121,18 @@ test('B8: no state -> the stop_id line stays; hostile state text is escaped', ()
   const hostile = destinationHtml({ ...BASE, to: { stop_id: 'X', name: 'X', state: ATTACK, regions: [ATTACK] } })
   assert.doesNotMatch(hostile, /<img/)
 })
+
+test('B9: a fifth tile "~207 mi · est., station to station", never "route distance"', () => {
+  const out = destinationHtml({ ...BASE, distance: { miles: 207, stops: 14, train: '1168' } })
+  assert.equal(count(out, /class="stat"/g), 5)
+  assert.match(out, /~207 mi<\/span><span class="stat-label">est\., station to station/)
+  assert.match(out, /title="Straight lines between the stops of train 1168/)
+  assert.doesNotMatch(out, /route distance/i)
+  assert.equal(count(destinationHtml({ ...BASE, distance: null }), /class="stat"/g), 4, 'no estimate, no tile')
+})
+
+test('B9: "Show on map" carries the stop_id (escaped)', () => {
+  assert.match(destinationHtml(BASE), /data-action="show-on-map" data-stop="BOS">Show on map</)
+  const out = destinationHtml({ ...BASE, to: { ...BASE.to, stop_id: '"><img src=x>' }, distance: { miles: 1, train: '"><b>' } })
+  assert.doesNotMatch(out, /<img|<b>/)
+})

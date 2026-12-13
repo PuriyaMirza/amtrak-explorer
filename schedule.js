@@ -711,3 +711,51 @@ export async function tripStops(sql, { tripId, from, to }) {
     otherTimezones: stops.filter((x) => x.timezone && x.timezone !== FEED_TIMEZONE).map((x) => x.name),
   }
 }
+
+// ---------------------------------------------------------------------------
+
+// legMiles(sql, { from, to }) → { miles, stops, train } or null
+// The B3 distance tile (B9): an ESTIMATE, station to station. Takes the train
+// with the most stops between the two stations (its path hugs the track best),
+// and adds up the straight lines between consecutive stops in SQL: LAG() pairs
+// each stop with the one before, and the haversine formula gives the
+// great-circle miles. Real track is longer (NYP–PHL: 86 here, ~91 published),
+// so the page always says "est., station to station", never "route distance".
+// One fixed query; both ids go in as bound parameters. null when no train runs
+// from -> to.
+export async function legMiles(sql, { from, to }) {
+  const rows = await sql`
+    with pairs as ( /* leg miles */
+      select brd.trip_id, brd.stop_sequence as s1, alt.stop_sequence as s2
+      from stop_times brd
+      join stop_times alt on alt.trip_id = brd.trip_id and alt.stop_sequence > brd.stop_sequence
+      where brd.stop_id = ${from} and alt.stop_id = ${to}
+    ),
+    best as (
+      select trip_id, s1, s2 from pairs order by s2 - s1 desc, trip_id limit 1
+    ),
+    points as (
+      select st.stop_sequence, s.stop_lat::float8 as lat, s.stop_lon::float8 as lon
+      from best
+      join stop_times st on st.trip_id = best.trip_id and st.stop_sequence between best.s1 and best.s2
+      join stops s on s.stop_id = st.stop_id
+    ),
+    segments as (
+      select lat, lon,
+        lag(lat) over (order by stop_sequence) as prev_lat,
+        lag(lon) over (order by stop_sequence) as prev_lon
+      from points
+    )
+    select
+      (select t.trip_short_name::text from trips t join best on t.trip_id = best.trip_id) as train,
+      count(*) + 1 as stops,
+      sum(2 * 3958.8 * asin(sqrt( -- 3958.8 = the Earth radius in miles
+        power(sin(radians(lat - prev_lat) / 2), 2)
+        + cos(radians(prev_lat)) * cos(radians(lat)) * power(sin(radians(lon - prev_lon) / 2), 2)
+      ))) as miles
+    from segments
+    where prev_lat is not null`
+  const r = rows[0]
+  if (!r || r.miles == null) return null
+  return { miles: Math.round(Number(r.miles)), stops: Number(r.stops), train: r.train }
+}

@@ -80,7 +80,9 @@ schedule.js         findDirectTrains(sql, {from, to, date|weekday, departAfter,
                     {stopId, date, direction}): ONE query for trains from/to a station to/from
                     every other station (trains only; calendar narrowed in SQL), for the finder; its
                     trains carry tripId. tripStops(sql, {tripId, from, to}): one leg's stops for the
-                    B2 timeline (dayOffset from the boarding day, waitMinutes for 15+ min stops)
+                    B2 timeline (dayOffset from the boarding day, waitMinutes for 15+ min stops).
+                    legMiles(sql, {from, to}): B9 distance ESTIMATE (most-stops train, LAG() +
+                    haversine in SQL); always labelled "est., station to station"
 weekend.js          planWeekend(sql, {from, to, outDate|outDay, returnDate|returnDay,
                     departAfter, returnDepartAfter, minHoursAtDestination, limit}) —
                     round trips: pairs outbound + return trains (built on
@@ -93,7 +95,10 @@ weekend.js          planWeekend(sql, {from, to, outDate|outDay, returnDate|retur
                     re-run it with one filter loosened
 destination.js      destinationSummary(sql, {from, to, date}) — the destination header (B3):
                     fastest, median, trains/day, first/last departure, routes. Built on
-                    findDirectTrains (limit 100), no SQL of its own, like weekend.js
+                    findDirectTrains (limit 100), no SQL of its own, like weekend.js. + distance (legMiles)
+feed.js             B9: feedInfo(sql) (feed_info row + calendar min/max) and pure feedModel(info, today):
+                    "Schedule data: Amtrak GTFS, loaded Oct 11, 2026 · covers …", a pill within 30 days
+                    of the end. No imports (browser-safe). Never claims the feed is refreshed
 finder.js           the Weekend finder card (04, B5): 14-day leave-date strip (day-type dots, holiday
                     ring), trip-length chips + 3+ stepper → back date; one debounced GET /api/weekend,
                     a one-line result, a 'finder' event. Pure helpers tested in test/finder.test.js;
@@ -126,7 +131,8 @@ map.js              the station map (card 03): MapLibre GL JS 6.13.0 (ES module,
                     cluster under the finger. Pin tap → popup with a preview
                     (trains today, fastest, first–last, routes) from /api/destination;
                     cluster tap → its stations as <details> dropdowns, each loading the
-                    same preview when opened, + Zoom in. Popups built with textContent +
+                    same preview when opened, + Zoom in. showStation(id) (B9 "Show on map"):
+                    fly there, then open its preview. Popups built with textContent +
                     setDOMContent (never HTML). previewModel()/stationsGeoJSON() pure/tested
 chips.js            createChip / chipGroup (multi or single select) — the on/off <button>s for
                     filters (PRD §7.1 B0). Labels via textContent, never HTML. Styles: .chip,
@@ -157,6 +163,7 @@ api/weekend.js      GET  /api/weekend?out=&back=[&from=&skipAcela=&noOvernight=&
                     (400), from via resolveHomeStation. Edge-cached an hour. No AI in the path
 api/trip.js         GET  /api/trip?trip=&from=&to= → tripStops (B2). trip digits only, stop ids
                     shape-checked, 404 if the train doesn't run from → to. Edge-cached a day. No AI
+api/feed.js         GET  /api/feed → feedInfo (no input; edge-cached a day). Footer + finder line
 api/stations.js     GET  /api/stations → listStations (no input; edge-cached a day)
 api/log.js          POST /api/log         → type gate → insertEvent (browser rows only)
 api/ask.js          POST /api/ask         → thin handler (validation, 500-char cap,
@@ -172,7 +179,7 @@ test/               `npm test` (node:test, no network). `render-answer.test.js` 
                     renderAnswer out of index.html and pins the v5 line format — the evals
                     score answer text, not the page, so this is the only guard on the UI
 sql/                events table, reconstructed from the live DB (2026-10-23); 002_station_regions.sql
-                    (generated seed, applied to Neon 2026-12-13, 525 rows)
+                    (generated seed, applied to Neon 2026-12-13, 525 rows); 003_feed_info.sql (one row)
 ```
 
 ### Running evals
@@ -238,6 +245,7 @@ Neon project `amtrak-explorer`. Connection string lives in Vercel as
 | `calendar` | 392 | |
 | `events` | growing | usage log |
 | `station_regions` | 525 | B8: `stop_id` (PK, FK stops), `state`, `region`; every train station |
+| `feed_info` | 1 | B9: `loaded_on` (2026-10-11 = copied into Neon), `source`, `note`; `sql/003_feed_info.sql` |
 
 ### `events` columns (15)
 ```
@@ -257,7 +265,8 @@ Deliberate choices:
   `api/log.js` instead, as a whitelist. Easy to extend, still a real gate.
   Browser types: `search`, `click`, `home_station` (picker change; `target_id` =
   stop_id, `target_label` = name), `finder` (B5: a Weekend finder search; `target_id` = from
-  stop_id, metadata `{out, back, nights, matched, total}`).
+  stop_id, metadata `{out, back, nights, matched, total}`). `click` rows use `target_type` for what
+  was clicked: `station`, `amtrak_link`, `trip_more_times`, `trip_stops` (B2), `show_on_map` (B9).
 - `event-store.js` lists insertable columns **explicitly** so a caller can't write
   to unintended columns. Both `api/log.js` and the ask logger go through it.
 - **`event_type = 'ask'`** — one row per `/api/ask` request (success, or an error
@@ -521,7 +530,8 @@ blocked on having enough data to say anything honest.
       write-up D. Done so far: **Map** (card 03), **B3** destination header, **B0** Chip + Pill, **B4** Weekend finder engine
       (`/api/weekend`, all destinations at once), **B5** travel window (card 04), **B1** trip cards, **B6** filters + empty state, **B8** regions
       (`station_regions` in Neon, "Name, ST" header + cards, Northeast Corridor pill, region chips), **B2** leg
-      timeline (`/api/trip`, "Stops" under each card leg). Next and last: B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
+      timeline (`/api/trip`, "Stops" under each card leg), **B9** data freshness (`feed_info`, `/api/feed`) +
+      B3 extras (Show on map, "~86 mi est." tile). **Phase complete 2026-12-13**; next is write-up D. Decided: **no fares** (sheet 04/06 not built),
       **regions yes** (hand-curated `station_regions` table, + West), **holiday ring yes**
       (computed US federal holidays, "schedule may differ"), **freshness = load date only**
       (`feed_info` row, no refresh pipeline), **no sleeper pill**. Still no AI in the browse

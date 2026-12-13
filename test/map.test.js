@@ -95,7 +95,9 @@ function fakeLibrary({ leaves = [] } = {}) {
   class FakeMap {
     constructor(options) { log.options = options }
     addControl() { log.controls++ }
-    once(event, fn) { if (event === 'load') queueMicrotask(fn) }
+    once(event, fn) { if (event === 'load') queueMicrotask(fn); else log.handlers[`once:${event}`] = fn }
+    flyTo(opts) { log.flew = opts }
+    getZoom() { return 5 }
     off() {}
     isStyleLoaded() { return true }
     addSource(id, def) {
@@ -310,4 +312,20 @@ test('a tap on empty map does nothing', async () => {
   log.under = []
   log.handlers.click({ point: { x: 0, y: 0 } })
   assert.equal(log.popups.length, 0)
+})
+
+test('B9 showStation: flies to the station, then opens its preview like a tap', async () => {
+  const { log, ctl, asked, opened } = await start()
+  const phl = STATIONS[1]
+  assert.equal(ctl.showStation(phl.id), true)
+  assert.deepEqual(log.flew, { center: [phl.lon, phl.lat], zoom: 9 })
+  assert.equal(log.popups.length, 0, 'the popup waits for the flight to end')
+  log.handlers['once:moveend']()
+  await settle()
+  assert.match(log.popups[0].node.textContent, /41 trains today/)
+  assert.deepEqual(asked, [phl.id])
+  assert.equal(opened[0].id, phl.id)
+  // unknown ids and the home station (no preview from itself) do nothing
+  assert.equal(ctl.showStation('ZZZ'), false)
+  assert.equal(ctl.showStation('NYP'), false)
 })

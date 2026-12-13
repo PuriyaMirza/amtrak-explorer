@@ -393,15 +393,22 @@ would be 100+ queries from NYP.
   check in the PR); NYP is Mid-Atlantic + Northeast Corridor.
 
 #### B9: Data freshness + B3 extras (sheets 08a, 07)
+**Built 2026-12-13.** Both open questions decided by Puriya the same day (recommendations taken).
 - Table `feed_info(id int primary key check (id = 1), loaded_on date not null, source text not null, note text)`:
-  one hand-written row. The feed's start/end come from `calendar` (min/max), not typed in.
-  `GET /api/feed` (edge-cached a day). Line in the footer and the finder: "Schedule data: Amtrak GTFS,
-  loaded <loaded_on> · covers Sep 6, 2026 – Sep 6, 2027". Within 30 days of the end: a warning
-  pill "Feed ends <date>". No "refreshed weekly" claim.
-- B3 extras: **Show on map** (scrolls to the map card, flies to the station, opens its preview).
-  **Distance tile:** "~86 mi" with the label "est., station to station" (sum of straight segments
-  between consecutive stops on the most-stops train; runs ~6–7% under Amtrak's published miles, so
-  it is never called "route distance"). See open question 2.
+  one hand-written row (`sql/003_feed_info.sql`, applied to Neon 2026-12-13). `loaded_on` = 2026-10-11,
+  the day the data was copied into Neon; the original download date isn't recorded and the note says so.
+  The covered dates come from `calendar` (min/max), not typed in. `feed.js` (`feedInfo`, pure `feedModel`),
+  `GET /api/feed` (edge-cached a day). The line, in the footer and under the finder:
+  "Schedule data: Amtrak GTFS, loaded Oct 11, 2026 · covers Sep 6, 2026 – Sep 6, 2027". Within 30 days
+  of the end a pill "Feed ends <date>" ("Feed ended" after). No "refreshed" claim (tested).
+- **Show on map** in the B3 header: scrolls to the map card, starts it if it hasn't loaded, flies to the
+  station and opens its preview (`showStation` in map.js). Logged as a `click`, `target_type` `show_on_map`.
+- **Distance tile:** "~86 mi", label "est., station to station", a fifth tile. `legMiles` in schedule.js:
+  the train with the most stops between the two stations, straight lines between consecutive stops summed
+  **in SQL** (`LAG()` window + haversine). NYP–PHL 86 (published ~91), NYP–BOS 207 (~231). The tooltip
+  names the train and says the track is longer. Never called "route distance" (tested). Shown only when
+  the lookup succeeds.
+- Found on the way: B2's "Stops" clicks were logged as `trip_more_times`; now `trip_stops`.
 
 #### Order and size (guesses)
 
@@ -429,10 +436,10 @@ our display names. Not checked: "matches a direct SQL count" needs the live data
 on the preview). v2 additions are in B8 and B9.
 
 #### Open questions (decide before the PR that needs them)
-1. **Load date (B9).** When was the GTFS feed downloaded from Amtrak? The Neon project was created
+1. ~~**Load date (B9).**~~ Decided 2026-12-13: "loaded Oct 11, 2026" (the copy date). When was the GTFS feed downloaded from Amtrak? The Neon project was created
    2026-10-11 (data restored from Supabase), so the original load was earlier. If nobody knows,
    the line says "copied to this database Oct 11, 2026" rather than guessing.
-2. **Distance tile (B9).** Ship "~86 mi est., station to station", or keep the current four tiles?
+2. ~~**Distance tile (B9).**~~ Decided 2026-12-13: shipped. Ship "~86 mi est., station to station", or keep the current four tiles?
    (Recommendation: ship it with that label; the 6–7% gap is stated in the tooltip.)
 3. **State boundary file (B8).** Which public-domain source (US Census cartographic boundaries is
    the default)? Fetched once by the script, never at runtime.
