@@ -44,6 +44,7 @@
 
   <div class="tune" id="tune" hidden>
     <label>Pulse speed <input id="speed" type="range" min="5" max="80" value="20"> <span id="speed-v"></span></label>
+    <label>Pulse strength <input id="gain" type="range" min="50" max="300" value="180"> <span id="gain-v"></span></label>
   </div>
 
 <script>
@@ -53,7 +54,7 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   const canvas = document.getElementById('glints')
   const note = document.getElementById('note')
-  const state = { mode: 'pulse', speed: 20, spark: 0, frame: 0, t: 0 } // pulses only (Puriya's pick)
+  const state = { mode: 'pulse', speed: 20, spark: 0, gain: 1.8, frame: 0, t: 0 } // pulses only (Puriya's pick)
 
   // ---- mode buttons, ?mode= kept in the URL so a link opens the same take ----
   const buttons = [...document.querySelectorAll('[data-mode]')]
@@ -75,6 +76,7 @@
   }
   if (qs.has('tune')) document.getElementById('tune').hidden = false
   bind('speed', 'speed', (v) => v, (v) => v + ' px/s')
+  bind('gain', 'gain', (v) => v / 100, (v) => v + '%')
 
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false })
   if (!gl) { note.textContent = 'This browser has no WebGL, so the map stays still.'; canvas.remove() }
@@ -90,6 +92,7 @@
     uniform float u_shift;     // pulse travel in px, wrapped on the CPU so precision never drifts
     uniform vec2 u_on;         // x: pulses on, y: sparkle on
     uniform float u_spark;     // sparkle amount 0..1
+    uniform float u_gain;      // pulse strength: 1 = the old, quieter pulse
     varying vec4 v_col;
 
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -119,10 +122,15 @@
       float p = u_spark * (0.002 + 0.03 * o * o);
       float spark = (r < p ? 1.0 : (r < p * 2.5 ? 0.4 : 0.0)) * u_on.y;
 
-      float a = clamp(max(pulse * 0.95, spark), 0.0, 1.0);
-      vec3 col = pulse > spark ? vec3(0.953, 0.839, 0.651) : vec3(0.965, 0.953, 0.933);
+      // Strength lifts the whole pulse, so the head hits full brightness and the
+      // tail stays visible longer; the head also grows and turns near-white.
+      float lit = clamp(pulse * u_gain, 0.0, 1.0);
+      float a = clamp(max(lit, spark), 0.0, 1.0);
+      vec3 warm = mix(vec3(0.953, 0.839, 0.651), vec3(1.0, 0.98, 0.94), smoothstep(0.6, 1.0, pulse * u_gain - 0.4));
+      vec3 col = lit > spark ? warm : vec3(0.965, 0.953, 0.933);
       v_col = vec4(col * a, a);                          // premultiplied
-      gl_PointSize = (a > 0.0 ? 3.6 : 0.0) * u_fit.x * u_dpr;
+      float grow = 1.0 + 0.9 * smoothstep(0.5, 1.0, pulse); // head dots up to ~2x the size
+      gl_PointSize = (a > 0.0 ? 3.6 * grow : 0.0) * u_fit.x * u_dpr;
     }`
   const FS = `
     precision mediump float;
@@ -140,7 +148,7 @@
     prog = gl.createProgram()
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS))
     gl.linkProgram(prog); gl.useProgram(prog)
-    for (const n of ['u_res', 'u_fit', 'u_dpr', 'u_frame', 'u_shift', 'u_on', 'u_spark']) loc[n] = gl.getUniformLocation(prog, n)
+    for (const n of ['u_res', 'u_fit', 'u_dpr', 'u_frame', 'u_shift', 'u_on', 'u_spark', 'u_gain']) loc[n] = gl.getUniformLocation(prog, n)
     // One static buffer: x, y, opacity, line, distance along, distance to (6 floats, 24 bytes).
     buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data.dots), gl.STATIC_DRAW)
@@ -170,6 +178,7 @@
     gl.uniform1f(loc.u_shift, (state.t * state.speed) % (170 * 230)) // a multiple of both train spacings
     gl.uniform2f(loc.u_on, state.mode !== 'sparkle' ? 1 : 0, state.mode !== 'pulse' ? 1 : 0)
     gl.uniform1f(loc.u_spark, state.spark)
+    gl.uniform1f(loc.u_gain, state.gain)
     gl.drawArrays(gl.POINTS, 0, count)
   }
 
