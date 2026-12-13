@@ -285,3 +285,37 @@ test('planWeekendAll: a destination whose fastest train is 60 min or less is lef
   const { r: one } = await finder({}, { fanOut, to: 'NWK' })
   assert.deepEqual(one.destinations, [])
 })
+
+// ---- B6 empty state: suggestions when nothing matches ----
+
+test('empty state: the smallest single change that unlocks something, most unlocked first', async () => {
+  // Skip Acela + max 1 h one-way: nothing (PHL legs are 1h 25m+, BOS is Acela, CHI is 18 h).
+  const { r } = await finder({ skipAcela: true, maxOneWayMinutes: 60 })
+  assert.equal(r.matched, 0)
+  assert.equal(r.total, 3)
+  // Allowing Acela alone still leaves the 1 h cap: unlocks nothing, so not suggested.
+  // Max one-way 1 h -> 3 h (one 2 h step) unlocks Philadelphia.
+  assert.deepEqual(r.suggestions, [{ key: 'maxOneWay', value: 3, unlock: 1 }])
+})
+
+test('empty state: a 2-hour step is preferred to switching the filter off', async () => {
+  // Leave after 23:30: no train. 21:30 lets the 23:23 to Philadelphia in (1); "any time" would unlock 3.
+  const { r } = await finder({ departAfter: '23:30' })
+  assert.equal(r.matched, 0)
+  assert.deepEqual(r.suggestions, [{ key: 'departAfter', value: '21:30', unlock: 1 }])
+})
+
+test('empty state: no suggestions when something matches, or when nothing could', async () => {
+  const { r } = await finder({ skipAcela: true })
+  assert.ok(r.matched > 0)
+  assert.deepEqual(r.suggestions, [])
+  const { r: none } = await finder({}, { to: 'ZZZ' })
+  assert.deepEqual(none.suggestions, [])
+})
+
+test('api/weekend: suggestions come back with the empty result', async () => {
+  const res = await get({ out: FRI, back: SUN, departAfter: '23:30' })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.body.matched, 0)
+  assert.deepEqual(res.body.suggestions, [{ key: 'departAfter', value: '21:30', unlock: 1 }])
+})

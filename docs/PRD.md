@@ -273,6 +273,17 @@ would be 100+ queries from NYP.
   in JS on the result already fetched with filters off), and show the 3 changes that unlock the most
   destinations as chips ("Max travel 5h +12"). Tapping one applies it. No extra request.
 - Acceptance: empty-state suggestions are correct on a fixture (test); every slider is keyboard-operable.
+- **Built 2026-12-13** (`filters.js`, `suggestLoosenings` in `weekend.js`). Changes from the above:
+  - Suggestions are computed **on the server**, in the same response (`suggestions: [{key, value,
+    unlock}]`, value in API units), not in the browser: the browser only has each destination's best
+    pair, so it can't tell what a looser filter would unlock. Still no extra request.
+  - Per active filter, the **smallest** loosening that unlocks something wins (2 h earlier/later/longer,
+    half the min stay, then off); top 3 by destinations unlocked.
+  - Sliders are native `<input type="range">` (two stacked on one rail for the window), 15-min steps;
+    left end = "any" for depart, right end = "any" for back and max one-way (1–10 h, then Any).
+  - URL keys = API keys (`skipAcela=1&departAfter=07:00…`), read with strict shapes (off-grid or
+    crossed times dropped); defaults leave the URL clean. Region chips wait for B8.
+  - `finder` events carry `metadata.filters`.
 
 #### B1: Trip option card (sheet 03)
 - One card per finder destination (best pair): destination name, region/route pill, an **OUT** and a

@@ -429,9 +429,18 @@
     // /api/weekend and the event log. Only our own values go in the URL: two
     // dates finder.js computed and the validated home stop_id.
     let finder = null
-    import('./finder.js').then(({ mountFinder }) => {
+    Promise.all([import('./finder.js'), import('./filters.js')]).then(([{ mountFinder }, { filtersFromQuery, filtersToParams, FILTER_KEYS }]) => {
       finder = mountFinder(document.getElementById('finder'), {
         getHome: () => homeStation,
+        // B6: filters live in the page URL (?skipAcela=1&maxOneWay=4…) so a view can be shared.
+        // filtersFromQuery only accepts exact shapes; anything else in the URL is ignored.
+        initialFilters: filtersFromQuery(location.search),
+        onFiltersChange: (f) => {
+          const url = new URL(location.href)
+          for (const key of FILTER_KEYS) url.searchParams.delete(key)
+          for (const [key, value] of Object.entries(filtersToParams(f))) url.searchParams.set(key, value)
+          history.replaceState(null, '', url)
+        },
         fetchJson: async (url) => {
           const res = await fetch(url)
           const data = await res.json().catch(() => ({}))
@@ -444,7 +453,8 @@
             target_id: params.from,
             result_group: 'finder',
             metadata: { out: params.leave, back: params.back, nights: params.nights,
-              matched: result.matched ?? null, total: result.total ?? null },
+              matched: result.matched ?? null, total: result.total ?? null,
+              filters: filtersToParams(params.filters) },
           })
         },
         // A trip card's "More times" or "Check fares" (result_position = the card's rank).

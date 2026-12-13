@@ -18,6 +18,7 @@ import { todayInNewYork, parseIsoDate, addDays, toIso } from './schedule.js'
 import { holidayMap } from './holidays.js'
 import { chipGroup } from './chips.js'
 import { tripCardModel, renderTripCard, longestStay, featuredOrder, CARDS_PER_PAGE } from './trip-cards.js'
+import { mountFilters, filtersToParams, isFiltered, matchLine, suggestionLabel, applySuggestion, DEFAULT_FILTERS } from './filters.js'
 
 export const STRIP_DAYS = 14
 export const MAX_NIGHTS = 14 // same cap as the server (weekend.js FINDER_MAX_NIGHTS)
@@ -80,10 +81,10 @@ export const LENGTH_OPTIONS = [
 ]
 export const nightsLabel = (n) => (n === 0 ? 'Day trip' : n === 1 ? '1 night' : `${n} nights`)
 
-// The /api/weekend query string. Only these three values, all from our own
-// state (dates we computed, the validated home station id).
-export function finderParams({ from, leave, back }) {
-  return new URLSearchParams({ out: leave, back, from }).toString()
+// The /api/weekend query string: dates we computed, the validated home
+// station id, and the active filters (filtersToParams: fixed shapes only).
+export function finderParams({ from, leave, back, filters = DEFAULT_FILTERS }) {
+  return new URLSearchParams({ out: leave, back, from, ...filtersToParams(filters) }).toString()
 }
 
 // The line above the trip cards.
@@ -106,8 +107,13 @@ export function summaryText(result) {
 //   fetchJson(url) → parsed JSON (throws on HTTP errors)
 //   onSearch(state, result) → logging hook
 //   onCard(kind, destination, position) → logging hook for a card ('more' | 'amtrak')
+//   initialFilters  filter state to start from (index.html reads it from the URL)
+//   onFiltersChange(filters) → index.html writes them back to the URL
 // Returns { refresh } so the page can re-run it when the home station changes.
-export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, onCard = () => {}, today = todayInNewYork() }) {
+export function mountFinder(root, {
+  getHome, fetchJson, onSearch = () => {}, onCard = () => {}, today = todayInNewYork(),
+  initialFilters = DEFAULT_FILTERS, onFiltersChange = () => {},
+}) {
   const doc = root.ownerDocument
   const el = (tag, className, text) => {
     const node = doc.createElement(tag)
@@ -115,7 +121,7 @@ export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, onC
     if (text != null) node.textContent = text
     return node
   }
-  const state = { leave: nextFriday(today), nights: 2 }
+  const state = { leave: nextFriday(today), nights: 2, filters: { ...initialFilters } }
   const back = () => backDate(state.leave, state.nights)
 
   // Leave / Back boxes
@@ -188,7 +194,52 @@ export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, onC
   showMore.hidden = true
   const notes = el('ul', 'finder-notes')
 
-  root.replaceChildren(boxes, strip, legend, lengthLabel, lengthRow, stepper, summary, holidayNote, cards, showMore, notes)
+  // B6: the filters, a "N of M destinations match · Reset" line, and the empty state.
+  const filterBox = el('div', 'filters')
+  const filters = mountFilters(filterBox, {
+    initial: state.filters,
+    onChange: (next) => setFilters(next),
+  })
+  const matchRow = el('div', 'match-row')
+  const matchText = el('strong', null)
+  matchText.setAttribute('aria-live', 'polite')
+  const reset = el('button', 'link-button', 'Reset')
+  reset.type = 'button'
+  reset.addEventListener('click', () => setFilters({ ...DEFAULT_FILTERS }))
+  matchRow.append(matchText, reset)
+  const empty = el('div', 'empty-state')
+  empty.hidden = true
+
+  function setFilters(next) {
+    state.filters = { ...next }
+    filters.set(state.filters)
+    onFiltersChange({ ...state.filters })
+    render()
+  }
+
+  // Nothing matches: "0 trips" and the single changes that would unlock the most.
+  function showEmpty(result) {
+    const chips = (result.suggestions ?? [])
+      .map((s) => ({ s, label: suggestionLabel(s) }))
+      .filter((x) => x.label)
+    empty.hidden = !(result.matched === 0 && result.total > 0)
+    if (empty.hidden) return empty.replaceChildren()
+    const row = el('div', 'chip-row')
+    for (const { s, label } of chips) {
+      const chip = el('button', 'chip', label)
+      chip.type = 'button'
+      chip.addEventListener('click', () => setFilters(applySuggestion(state.filters, s)))
+      row.append(chip)
+    }
+    empty.replaceChildren(
+      el('p', 'empty-title', '0 trips'),
+      el('p', null, `Nothing fits these filters for ${shortDate(result.outDate)} – ${shortDate(result.returnDate)}.`),
+      ...(chips.length > 0 ? [el('p', 'empty-try', 'Try one change:'), row] : [el('p', null, 'Try Reset.')]),
+    )
+  }
+
+  root.replaceChildren(boxes, strip, legend, lengthLabel, lengthRow, stepper, filterBox, matchRow,
+    summary, holidayNote, empty, cards, showMore, notes)
 
   // The cards for one result, CARDS_PER_PAGE at a time.
   let shown = 0
@@ -238,6 +289,7 @@ export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, onC
       button.setAttribute('aria-label', dayLabel(cell, { leave: state.leave, back: b }))
     }
     stepper.hidden = state.nights < 3
+    reset.hidden = !isFiltered(state.filters)
     stepValue.textContent = nightsLabel(state.nights)
     const tripHolidays = cells.filter(({ cell }) => cell.holiday && cell.date >= state.leave && cell.date <= b)
     holidayNote.textContent = tripHolidays.length > 0
@@ -250,17 +302,21 @@ export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, onC
   async function search() {
     const mine = ++requestId
     const home = getHome()
-    const params = { from: home.stop_id, leave: state.leave, back: back() }
+    const params = { from: home.stop_id, leave: state.leave, back: back(), filters: { ...state.filters } }
     summary.textContent = 'Finding round trips…'
     try {
       const result = await fetchJson(`/api/weekend?${finderParams(params)}`)
       if (mine !== requestId) return // a newer search started meanwhile
       summary.textContent = summaryText(result)
+      matchText.textContent = matchLine(result)
+      showEmpty(result)
       showCards(result, params)
       onSearch({ ...params, nights: state.nights }, result)
     } catch {
       if (mine !== requestId) return
       summary.textContent = "Couldn't load round trips. Try again in a moment."
+      matchText.textContent = ''
+      empty.hidden = true
       cards.replaceChildren()
       notes.replaceChildren()
       showMore.hidden = true
@@ -270,5 +326,5 @@ export function mountFinder(root, { getHome, fetchJson, onSearch = () => {}, onC
   // Keep the chip in step when the stepper's state came from elsewhere.
   lengths.set([state.nights >= 3 ? '3+' : String(state.nights)])
   render()
-  return { refresh: render, state }
+  return { refresh: render, state, setFilters }
 }
