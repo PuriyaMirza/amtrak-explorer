@@ -1,5 +1,5 @@
 // The first-screen dot map in WebGL, in shallow 3D, with pulses of light along the rail lines.
-// Settled in the depth lab (depth-lab.html, option 4): depth 8%, tilt 18°, motion 40%.
+// Settled in the depth lab (depth-lab.html, option 4): depth 8%, tilt 18°, motion 30%.
 //
 // The static SVGs (dots-full.svg, dots-bg.svg, the markers) stay in the page as the fallback.
 // Once this has drawn its first frame it adds .gl3d to .dotmap, and the CSS hides the SVG box.
@@ -15,7 +15,7 @@
 // World units are the 1440x900 map's units: x east, y north, z up.
 
 const FPS_CAP = 24
-export const SETTINGS = { depth: 0.08, tiltDeg: 18, motion: 0.4 }   // the depth lab's sliders
+export const SETTINGS = { depth: 0.08, tiltDeg: 18, motion: 0.3 }   // the depth lab's sliders; motion 40% -> 30% after the preview
 const SPEED = 20   // pulse speed, px/s along the line (motion lab)
 const GAIN = 1.2   // pulse strength (motion lab, 120%)
 const FOVY = 35 * Math.PI / 180

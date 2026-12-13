@@ -157,7 +157,7 @@ dot-map layout      the SVG map (the no-WebGL FALLBACK): every layer sits in .do
                     sized in CSS: covers the screen on desktop, zooms out on portrait phones so the whole
                     region fits; an inline SVG <pattern> continues the dim dots past the box (same grid).
                     Hidden by .dotmap.gl3d once dotmap-motion.js has drawn
-dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18°, motion 40%, from
+dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18°, motion 30%, from
                     depth-lab.html): every dot from dotmap-points.json raised off the dim floor, rail-line
                     ridges, pulses (20 px/s, 120%), stations on stalks; camera drifts and follows the
                     pointer. 24 fps cap, static buffers; paused when scrolled past or tab hidden; still

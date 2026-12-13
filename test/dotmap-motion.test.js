@@ -7,7 +7,7 @@ import { SETTINGS, visibleWidth, camera, viewMatrix, project } from '../dotmap-m
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
 
 test('the settings are the ones picked in the depth lab', () => {
-  assert.deepEqual(SETTINGS, { depth: 0.08, tiltDeg: 18, motion: 0.4 })
+  assert.deepEqual(SETTINGS, { depth: 0.08, tiltDeg: 18, motion: 0.3 })
 })
 
 test('visibleWidth follows the CSS box: cover on desktop, 940 map units on portrait', () => {
