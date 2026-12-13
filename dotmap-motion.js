@@ -50,7 +50,8 @@ const FS = `
     gl_FragColor = v_col;
   }`
 
-export function startDotmapMotion(canvas, pointsUrl = '/dotmap-points.json') {
+// box: the element holding the 1440x900 map layers; the pulses follow its position and size.
+export function startDotmapMotion(canvas, box, pointsUrl = '/dotmap-points.json') {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false })
   if (!gl) { canvas.remove(); return }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -73,21 +74,24 @@ export function startDotmapMotion(canvas, pointsUrl = '/dotmap-points.json') {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   }
 
-  let t = 0, dpr = 1, W = 0, H = 0
+  let t = 0, dpr = 1, W = 0, H = 0, fit = [1, 0, 0]
   function resize() {
     // The canvas's own box, not innerHeight: .dotmap is 100vh, which on phones
     // differs from innerHeight while the address bar shows.
     dpr = Math.min(2, devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr)
+    // Map units -> canvas px, read from the box the CSS laid out (cover on desktop,
+    // zoomed out on portrait phones), so the pulses sit on the same dots.
+    const b = box.getBoundingClientRect(), c = canvas.getBoundingClientRect()
+    fit = [b.width / 1440, b.left - c.left, b.top - c.top]
     draw()
   }
   function draw() {
     if (!prog || gl.isContextLost()) return
-    const k = Math.max(W / 1440, H / 900)                  // same crop as object-fit: cover / xMidYMid slice
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
     gl.uniform2f(loc.u_res, W, H)
-    gl.uniform3f(loc.u_fit, k, (W - 1440 * k) / 2, (H - 900 * k) / 2)
+    gl.uniform3f(loc.u_fit, fit[0], fit[1], fit[2])
     gl.uniform1f(loc.u_dpr, dpr)
     gl.uniform1f(loc.u_shift, (t * SPEED) % (170 * 230)) // a multiple of both train spacings
     gl.uniform1f(loc.u_gain, GAIN)

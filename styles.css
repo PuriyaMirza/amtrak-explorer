@@ -33,9 +33,20 @@ a:hover { color: #d9b98a; }
 
 /* Dot map background (dots-full.svg + marker overlay). Fixed, one screen tall,
    behind all content. The first screen is the map; the sheet scrolls over it. */
-.dotmap { position: fixed; top: 0; left: 0; right: 0; height: 100vh; pointer-events: none; z-index: 0; }
-.dotmap img, .dotmap svg, .dotmap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.dotmap img { object-fit: cover; }   /* must match the overlay's xMidYMid slice and dotmap-motion.js */
+.dotmap { position: fixed; top: 0; left: 0; right: 0; height: 100vh; pointer-events: none; z-index: 0; overflow: hidden; }
+/* One 1440x900 box holds every map layer, so they can't drift apart. Desktop: it
+   covers the screen (the old object-fit: cover crop, 1440/900 = 1.6). */
+.dotmap-box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: max(100vw, 160vh); aspect-ratio: 1440 / 900; }
+.dotmap-box img, .dotmap-box svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.dotmap .dotfield { overflow: visible; }   /* the dim dots run past the box to the screen's edges */
+.dotmap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Portrait phones: zoom out so the whole region fits the width. The region spans
+   about x 280-1160 of the 1440 box; 940 units across the screen leaves a margin.
+   Its centre sits a little below the screen's middle, clear of the title. */
+@media (max-aspect-ratio: 1/1) {
+  .dotmap-box { width: calc(100vw * 1440 / 940); top: 56%; }
+}
 @keyframes glow { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
 .glow { animation: glow 4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .glow { animation: none; } }
