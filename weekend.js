@@ -376,6 +376,63 @@ export function normalizeFinderFilters(raw = {}) {
 }
 
 const isAcela = (t) => /acela/i.test(String(t.route))
+
+// ---- B6 empty state: which single change would unlock destinations? ----
+const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+const LOOSEN_STEP_MINUTES = 120
+
+// The candidate loosenings for one active filter, smallest first: a step
+// (2 hours earlier / later / longer, half the minimum stay), then off.
+// `value` is in the API's own units (the same as GET /api/weekend takes), so
+// the browser can apply it as is: HH:MM, hours, booleans, null = off.
+function loosenings(f) {
+  const out = []
+  if (f.skipAcela) out.push([{ key: 'skipAcela', value: false }, { skipAcela: false }])
+  if (f.noOvernight) out.push([{ key: 'noOvernight', value: false }, { noOvernight: false }])
+  if (f.departAfter !== null) {
+    const steps = []
+    if (f.departAfter > LOOSEN_STEP_MINUTES) {
+      const m = f.departAfter - LOOSEN_STEP_MINUTES
+      steps.push([{ key: 'departAfter', value: hhmm(m) }, { departAfter: m }])
+    }
+    steps.push([{ key: 'departAfter', value: null }, { departAfter: null }])
+    out.push(...steps.map((s) => [...s, 'departAfter']))
+  }
+  if (f.backBefore !== null) {
+    if (f.backBefore + LOOSEN_STEP_MINUTES < MINUTES_PER_DAY) {
+      const m = f.backBefore + LOOSEN_STEP_MINUTES
+      out.push([{ key: 'backBefore', value: hhmm(m) }, { backBefore: m }, 'backBefore'])
+    }
+    out.push([{ key: 'backBefore', value: null }, { backBefore: null }, 'backBefore'])
+  }
+  if (f.minHoursAtDestination > 0) {
+    const half = Math.floor(f.minHoursAtDestination / 2)
+    if (half > 0) out.push([{ key: 'minHours', value: half }, { minHoursAtDestination: half }, 'minHours'])
+    out.push([{ key: 'minHours', value: 0 }, { minHoursAtDestination: 0 }, 'minHours'])
+  }
+  if (f.maxOneWayMinutes !== null) {
+    const m = f.maxOneWayMinutes + LOOSEN_STEP_MINUTES
+    if (m <= 600) out.push([{ key: 'maxOneWay', value: m / 60 }, { maxOneWayMinutes: m }, 'maxOneWay'])
+    out.push([{ key: 'maxOneWay', value: null }, { maxOneWayMinutes: null }, 'maxOneWay'])
+  }
+  return out.map(([s, change, group]) => ({ suggestion: s, change, group: group ?? s.key }))
+}
+
+// suggestLoosenings(prepared, f, dates, limit = 3)
+//
+// Pure. For each active filter, the SMALLEST loosening that unlocks at least
+// one destination (a step before "off"), re-running matchDestinations on the
+// trains already fetched. Returns the `limit` that unlock the most:
+//   [{ key, value, unlock }]   e.g. { key: 'maxOneWay', value: 6, unlock: 12 }
+export function suggestLoosenings(prepared, f, dates, limit = 3) {
+  const best = new Map()
+  for (const { suggestion, change, group } of loosenings(f)) {
+    if (best.has(group)) continue // a smaller step for this filter already unlocks something
+    const unlock = matchDestinations(prepared, { ...f, ...change }, dates).destinations.length
+    if (unlock > 0) best.set(group, { ...suggestion, unlock })
+  }
+  return [...best.values()].sort((a, b) => b.unlock - a.unlock).slice(0, limit)
+}
 const arrivalMinutes = (t) => t.arriveDayOffset * MINUTES_PER_DAY + clockLabelToMinutes(t.arrive)
 
 // matchDestinations(prepared, filters, { outDate, returnDate })
@@ -455,7 +512,7 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters, 
   const result = {
     from: { stop_id: home.stop_id, name: stationName(home.stop_id, home.name) },
     outDate, returnDate, nights,
-    destinations: [], total: 0, matched: 0, outsideFeed: false, notes: [],
+    destinations: [], total: 0, matched: 0, suggestions: [], outsideFeed: false, notes: [],
   }
 
   const [out, back] = await Promise.all([
@@ -486,6 +543,8 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters, 
   const { destinations, clockChange } = matchDestinations(pool, f, { ...dates, withPairs: to !== null })
   result.destinations = destinations
   result.matched = destinations.length
+  // B6 empty state: nothing matches, but something would without the filters.
+  result.suggestions = result.matched === 0 && result.total > 0 ? suggestLoosenings(pool, f, dates) : []
 
   result.notes.push(TIMEZONE_NOTE, HOLIDAY_NOTE)
   if (clockChange) result.notes.push(CLOCK_CHANGE_NOTE)

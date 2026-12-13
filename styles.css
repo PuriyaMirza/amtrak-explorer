@@ -312,3 +312,56 @@ code { background: var(--surface-3); padding: 1px 5px; border-radius: 4px; font-
 .trip-pair--best { background: var(--accent-1); }
 .trip-pair-legs { display: grid; flex: 1 1 220px; }
 .finder-notes { margin: 14px 0 0; padding-left: 18px; font-size: 12px; opacity: 0.75; }
+
+/* ---- Smart filters + empty state (finder, PRD §7.1 B6) ---- */
+.filters { margin-top: 6px; }
+.slider { margin-top: 16px; }
+.slider-head { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.slider-ends { display: flex; justify-content: space-between; font-size: 11px; opacity: 0.7; }
+.slider-track { position: relative; height: 44px; } /* 44 px tall: the tap target */
+.slider-track::before { /* the rail */
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 6px; margin-top: -3px;
+  border-radius: 999px; background: var(--surface-3);
+}
+.slider-fill { position: absolute; top: 50%; height: 6px; margin-top: -3px; border-radius: 999px; background: var(--surface-2); }
+.slider-track input[type="range"] {
+  -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 44px;
+  margin: 0; background: transparent;
+}
+.slider-track input[type="range"]::-webkit-slider-runnable-track { background: transparent; height: 6px; }
+.slider-track input[type="range"]::-moz-range-track { background: transparent; height: 6px; }
+/* Single sliders: fill the rail up to the thumb with accent-color where supported. */
+.slider-track:not(.slider-track--dual) input[type="range"] { accent-color: var(--surface-2); }
+.slider-track input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%;
+  background: var(--surface-4); border: 3px solid var(--surface-2); cursor: pointer;
+}
+.slider-track input[type="range"]::-moz-range-thumb {
+  width: 16px; height: 16px; border-radius: 50%; background: var(--surface-4); border: 3px solid var(--surface-2); cursor: pointer;
+}
+.slider-track input[type="range"]:focus-visible { outline: none; }
+.slider-track input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--accent-1); }
+.slider-track input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--accent-1); }
+/* Two thumbs on one rail: only the thumbs take the pointer, so each drags its own input. */
+.slider-track--dual input[type="range"] { pointer-events: none; }
+.slider-track--dual input[type="range"]::-webkit-slider-thumb { pointer-events: auto; }
+.slider-track--dual input[type="range"]::-moz-range-thumb { pointer-events: auto; }
+
+.match-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(26, 24, 86, 0.18); font-size: 14px;
+}
+.link-button {
+  min-height: 44px; padding: 0 4px; font: inherit; font-weight: 700; color: var(--surface-2);
+  background: none; border: none; cursor: pointer;
+}
+.link-button[hidden] { display: none; }
+.empty-state {
+  margin-top: 14px; padding: 20px 16px; text-align: center; border: 1px solid var(--sky-border);
+  border-radius: 14px; background: var(--surface-4);
+}
+.empty-state[hidden] { display: none; }
+.empty-state p { margin: 0 0 8px; }
+.empty-title { font-size: 24px; font-weight: 800; }
+.empty-try { font-weight: 700; color: var(--surface-2); margin-top: 6px !important; }
+.empty-state .chip-row { justify-content: center; }

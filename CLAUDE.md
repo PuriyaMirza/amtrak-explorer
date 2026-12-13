@@ -101,6 +101,10 @@ trip-cards.js       trip option cards (B1): tripCardModel/pairRowModel (pure, te
                     minutesAtDestination (never recomputed), bar vs the longest stay, 5 cards then
                     "Show more" (featuredOrder: first 5 = 2 at 1–2 h, 2 at 2–3 h, 1 at 3–5 h), "More times (N)"
                     loaded on demand via /api/weekend?to=, "Check fares on Amtrak.com". No fares shown
+filters.js          B6 smart filters: Skip Acela / No overnight chips, depart-after/back-before (two
+                    native range thumbs, 15-min steps), min hours, max one-way; "N of M match" + Reset;
+                    state in the page URL (filtersFromQuery: strict shapes only). Empty state ("0 trips")
+                    shows the server's suggestions (weekend.js suggestLoosenings) as chips. Pure parts tested
 holidays.js         usFederalHolidays(year) / holidayMap(start, end): computed US federal holidays with
                     observed dates (pure, tested). Holiday schedules are NOT in the feed; this only marks them
 stations.js         listStations(sql) — every TRAIN station (route_type 2) with lat/lon, junk
@@ -501,7 +505,7 @@ blocked on having enough data to say anything honest.
 - [ ] **Next phase: browse screen growth.** Specced 2026-12-12 as **PRD §7.1 v2** (every card
       of the Stamp blues Figma sheet, built against the data we actually have). Started before
       write-up D. Done so far: **Map** (card 03), **B3** destination header, **B0** Chip + Pill, **B4** Weekend finder engine
-      (`/api/weekend`, all destinations at once), **B5** travel window (card 04), **B1** trip cards. Next, one PR each: B6 filters + empty state → B8 regions → B2 overnight
+      (`/api/weekend`, all destinations at once), **B5** travel window (card 04), **B1** trip cards, **B6** filters + empty state. Next, one PR each: B8 regions → B2 overnight
       timeline → B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
       **regions yes** (hand-curated `station_regions` table, + West), **holiday ring yes**
       (computed US federal holidays, "schedule may differ"), **freshness = load date only**
