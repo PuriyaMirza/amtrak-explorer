@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dot map depth lab</title>
+  <!-- Not linked from the site. Where the 3D settings in dotmap-motion.js were picked (option 4). -->
+  <meta name="claude:search" content="A dark dot map of the Mid-Atlantic and New England lifted off the page in 3D: parallax layers, a tilted tabletop, both combined, or a floating sheet with a shadow. A depth study for a train explorer map.">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400&family=Cormorant+Garamond:wght@400&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #191a18; color: #f3efe8; font-family: 'Jost', system-ui, sans-serif; font-weight: 300; overflow: hidden; }
+
+    /* The same 1440x900 box as the real page: covers the screen on desktop, zooms out on portrait phones. */
+    .scene { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+    .rig, .layer { position: absolute; inset: 0; transform-style: preserve-3d; }
+    .rig { transform-origin: 50% 50%; }
+    .box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max(100vw, 160vh); aspect-ratio: 1440 / 900; }
+    @media (max-aspect-ratio: 1/1) { .box { width: calc(100vw * 1440 / 940); top: 51%; } }
+    .box img, .box svg, .box canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .box .dotfield { overflow: visible; }
+    .shadow img { filter: brightness(0) blur(var(--blur, 4px)); opacity: .95; }
+    .shadow { display: none; } [data-mode="float"] .shadow { display: block; }
+    @keyframes glow { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
+    .glow { animation: glow 4s ease-in-out infinite; }
+
+    .head { position: relative; z-index: 1; padding: 40px max(4vw, 16px); max-width: 600px; }
+    h1 { margin: 0; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 400; font-size: clamp(40px, 5vw, 64px); line-height: 1.05; }
+    p { margin: 14px 0 0; color: #c9c3b8; font-size: 15px; line-height: 1.55; }
+    .modes { display: flex; flex-wrap: wrap; margin-top: 22px; }
+    .modes button { font: inherit; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; min-height: 44px; padding: 0 16px;
+      color: #f3efe8; background: rgba(25,26,24,.7); border: 1px solid #6b665e; margin: 0 -1px -1px 0; cursor: pointer; }
+    .modes button[aria-pressed="true"] { background: #f3efe8; color: #191a18; border-color: #f3efe8; }
+    .modes button:focus-visible { outline: 2px solid #d9b98a; outline-offset: 2px; position: relative; }
+    .what { min-height: 3em; }
+    #gl3d { position: fixed; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; }
+    [data-mode="gl3d"] #gl3d { display: block; } [data-mode="gl3d"] .scene { visibility: hidden; }
+    .tune { position: fixed; z-index: 2; right: 16px; bottom: 16px; background: #24221f; border: 1px solid #4a4741; padding: 10px 14px; font-size: 13px; }
+    .tune label { display: flex; align-items: center; gap: 10px; } .tune label + label { margin-top: 6px; }
+    .glonly { display: none !important; } [data-mode="gl3d"] .glonly { display: flex !important; } .tune input { width: 160px; }
+  </style>
+</head>
+<body>
+  <div class="scene" aria-hidden="true">
+    <div class="rig" id="rig">
+      <!-- back: the dim dots, the page itself -->
+      <div class="layer" id="l-back"><div class="box">
+        <svg class="dotfield" viewBox="0 0 1440 900">
+          <defs>
+            <pattern id="hexdots" patternUnits="userSpaceOnUse" width="7" height="12.124">
+              <g fill="#f6f3ee" fill-opacity="0.07">
+                <circle cx="0" cy="0" r="1.25"/><circle cx="7" cy="0" r="1.25"/><circle cx="3.5" cy="6.062" r="1.25"/>
+                <circle cx="0" cy="12.124" r="1.25"/><circle cx="7" cy="12.124" r="1.25"/>
+              </g>
+            </pattern>
+          </defs>
+          <path fill="url(#hexdots)" fill-rule="evenodd" d="M-4000 -4000H5440V4900H-4000Z M0 0V900H1440V0Z"/>
+        </svg>
+        <img src="dots-bg.svg" alt="">
+      </div></div>
+      <!-- option 3 only: the map's shadow on the page -->
+      <div class="layer shadow" id="l-shadow"><div class="box"><img src="dots-full.svg" alt=""></div></div>
+      <!-- the map, with its pulses -->
+      <div class="layer" id="l-map"><div class="box">
+        <img src="dots-full.svg" alt="">
+        <canvas id="pulses"></canvas>
+      </div></div>
+      <!-- front: the station markers -->
+      <div class="layer" id="l-front"><div class="box">
+        <svg viewBox="0 0 1440 900">
+          <g fill="#a8845a">
+            <circle cx="628" cy="701" r="5"/><circle cx="717" cy="504" r="5"/><circle cx="773" cy="587" r="5"/>
+            <circle cx="871" cy="541" r="5"/><circle cx="510" cy="789" r="5"/><circle cx="894" cy="496" r="5"/>
+          </g>
+          <circle class="glow" cx="704" cy="634" r="16" fill="none" stroke="#f6f3ee" stroke-width="1"/>
+          <circle cx="704" cy="634" r="5" fill="#f6f3ee"/>
+        </svg>
+      </div></div>
+    </div>
+  </div>
+
+  <canvas id="gl3d" aria-hidden="true"></canvas>
+  <div class="head">
+    <h1>Amtrak Explorer</h1>
+    <p>Depth lab. Move the mouse over the page (or drag on a phone); left alone, it drifts by itself.</p>
+    <div class="modes" role="group" aria-label="Depth option">
+      <button type="button" data-mode="parallax" aria-pressed="false">1 · Parallax</button>
+      <button type="button" data-mode="table" aria-pressed="false">2 · Tabletop</button>
+      <button type="button" data-mode="both" aria-pressed="false">1 + 2</button>
+      <button type="button" data-mode="float" aria-pressed="false">3 · Floating</button>
+      <button type="button" data-mode="gl3d" aria-pressed="false">4 · WebGL 3D</button>
+    </div>
+    <p class="what" id="what"></p>
+  </div>
+  <div class="tune">
+    <label>Depth <input id="depth" type="range" min="0" max="200" value="8"> <span id="depthv">8%</span></label>
+    <label class="glonly">Tilt <input id="tilt" type="range" min="0" max="40" value="18"> <span id="tiltv">18°</span></label>
+    <label class="glonly">Motion <input id="motion" type="range" min="0" max="100" value="40"> <span id="motionv">40%</span></label>
+  </div>
+
+<script>
+// ---------- depth: CSS 3D transforms on four layers; the SVGs themselves are never changed ----------
+const WHAT = {
+  parallax: 'The dim dots sit behind, the map in the middle, the stations in front. They shift by different amounts as you move.',
+  table: 'The whole map lies on a tilted plane, like a model on a table, turning very slowly.',
+  both: 'Tilted plane, and the layers separated in depth on top of it.',
+  float: 'The map hovers above the page, bobbing slowly, with its shadow falling on the dim dots below.',
+  gl3d: 'Every dot drawn in real 3D: the map raised off the dim floor, rail lines as ridges, stations on stalks. The camera follows you.',
+}
+// z in px (times the depth slider), tilt and turn in degrees
+const MODES = {
+  parallax: { tilt: 0,  back: -140, map: 0, front: 70, turn: 5,   spin: 0 },
+  table:    { tilt: 32, back: 0,    map: 0, front: 0,  turn: 2,   spin: 3 },
+  both:     { tilt: 26, back: -140, map: 0, front: 60, turn: 4,   spin: 1.5 },
+  float:    { tilt: 0,  back: 0,    map: 70, front: 70, turn: 1.5, spin: 0, bob: 20 },
+  gl3d:     { tilt: 0,  back: 0,    map: 0,  front: 0,  turn: 0,   spin: 0 },   // drawn by the WebGL scene below
+}
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+const $ = (id) => document.getElementById(id)
+const rig = $('rig'), L = { back: $('l-back'), shadow: $('l-shadow'), map: $('l-map'), front: $('l-front') }
+let mode = 'gl3d', depth = 0.08, tiltDeg = 18, motion = 0.4
+function setMode(m) {
+  mode = m; document.body.dataset.mode = m; $('what').textContent = WHAT[m]
+  for (const b of document.querySelectorAll('.modes button')) b.setAttribute('aria-pressed', String(b.dataset.mode === m))
+}
+document.querySelector('.modes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.mode) })
+$('depth').addEventListener('input', (e) => { depth = e.target.value / 100; $('depthv').textContent = e.target.value + '%' })
+$('tilt').addEventListener('input', (e) => { tiltDeg = +e.target.value; $('tiltv').textContent = e.target.value + '°' })
+$('motion').addEventListener('input', (e) => { motion = e.target.value / 100; $('motionv').textContent = e.target.value + '%' })
+setMode('gl3d')
+
+// pointer target in -1..1; drifts by itself after 3 s without input
+let tx = 0, ty = 0, px = 0, py = 0, lastInput = -1e9
+addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; lastInput = performance.now() })
+
+// eased values so switching modes glides instead of jumping
+const cur = { tilt: 0, back: 0, map: 0, front: 0, turn: 0, spin: 0, bob: 0 }
+function frame(now) {
+  const t = now / 1000, m = MODES[mode]
+  const persp = Math.max(innerWidth, innerHeight) * 1.1
+  document.querySelector('.scene').style.perspective = persp + 'px'
+  if (now - lastInput > 3000) { tx = Math.sin(t * 0.21) * 0.8; ty = Math.sin(t * 0.15 + 1) * 0.6 }
+  if (reduce) { tx = 0.4; ty = 0.3 }
+  px += (tx - px) * 0.05; py += (ty - py) * 0.05
+  for (const k in cur) cur[k] += ((k === 'tilt' || k === 'turn' || k === 'spin' ? 1 : depth) * (m[k] || 0) - cur[k]) * 0.06
+  const bob = reduce ? 0 : Math.sin(t * 0.6) * cur.bob
+  const spin = reduce ? 0 : Math.sin(t * 0.07) * cur.spin
+  rig.style.transform = `rotateX(${cur.tilt - py * cur.turn}deg) rotateY(${px * cur.turn}deg) rotateZ(${spin}deg)`
+  L.back.style.transform = `translateZ(${cur.back}px)`
+  const lift = cur.map + bob
+  L.map.style.transform = `translateZ(${lift}px)`
+  L.front.style.transform = `translateZ(${Math.max(cur.front, lift)}px)`
+  // shadow: further away = softer and further offset, as if lit from the upper left
+  L.shadow.style.transform = `translate(${lift * 0.5}px, ${lift * 0.9}px)`
+  L.shadow.style.setProperty('--blur', (3 + lift * 0.12).toFixed(1) + 'px')
+  if (mode === 'gl3d' && typeof G !== 'undefined' && G) G.tick(now, px, py, depth)
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+
+
+// ---------- option 4: the whole map in WebGL, in real 3D ----------
+// World units = the 1440x900 map's units. x east, y north, z up. Map dots come from
+// dotmap-points.json (the same file the pulses use); the dim floor is the same hex grid.
+const G = (() => {
+  const canvas = $('gl3d'), gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: true })
+  if (!gl) { document.querySelector('[data-mode="gl3d"]').disabled = true; return null }
+  const sh = (ty, src) => { const s = gl.createShader(ty); gl.shaderSource(s, src); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s }
+  const program = (vs, fs, us) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs))
+    gl.linkProgram(p); const u = {}; for (const n of us) u[n] = gl.getUniformLocation(p, n); return { p, u } }
+  const ROUND = `precision mediump float; varying vec4 v_col;
+    void main() { vec2 c = gl_PointCoord - 0.5; float r = dot(c, c); if (r > 0.25) discard; gl_FragColor = v_col * smoothstep(0.25, 0.16, r); }`
+  const FLAT = `precision mediump float; varying vec4 v_col; void main() { gl_FragColor = v_col; }`
+  // map dots: height from brightness + a ridge on the rail lines; pulses brighten to gold
+  const mapP = program(`attribute vec2 a_pos; attribute vec4 a_info;
+    uniform mat4 u_mvp; uniform float u_focal, u_shift, u_gain, u_h;
+    varying vec4 v_col;
+    void main() {
+      float op = a_info.x, li = a_info.y, s = a_info.z, dl = a_info.w;
+      float ridge = li >= 0.0 ? exp(-dl * dl / 40.0) : 0.0;
+      float z = u_h * (16.0 + op * 34.0 + ridge * 14.0);
+      gl_Position = u_mvp * vec4(a_pos.x - 720.0, 450.0 - a_pos.y, z, 1.0);
+      float pulse = 0.0;
+      if (li >= 0.0) {
+        float d1 = mod(u_shift + li * 37.0 - s, 170.0), d2 = mod(s + u_shift * 0.8 + li * 53.0, 230.0);
+        pulse = max(exp(-d1 / 22.0), exp(-d2 / 22.0)) * ridge;
+      }
+      float a = clamp(pulse * u_gain, 0.0, 1.0);
+      float alpha = op + a * (1.0 - op);
+      v_col = vec4(vec3(0.965, 0.953, 0.933) * op * (1.0 - a) + vec3(0.953, 0.839, 0.651) * a, alpha);
+      gl_PointSize = max(1.0, mix(2.5, 3.6, a) * u_focal / gl_Position.w);
+    }`, ROUND, ['u_mvp', 'u_focal', 'u_shift', 'u_gain', 'u_h'])
+  // everything else: position, premultiplied colour, size in world units (lines ignore size)
+  const plainP = program(`attribute vec3 a_pos; attribute vec4 a_col; attribute float a_size;
+    uniform mat4 u_mvp; uniform float u_focal, u_h; varying vec4 v_col;
+    void main() { gl_Position = u_mvp * vec4(a_pos.xy, a_pos.z * u_h, 1.0); v_col = a_col;
+      gl_PointSize = max(1.0, a_size * u_focal / gl_Position.w); }`, ROUND, ['u_mvp', 'u_focal', 'u_h'])
+  const lineP = program(`attribute vec3 a_pos; attribute vec4 a_col; attribute float a_size;
+    uniform mat4 u_mvp; uniform float u_h; varying vec4 v_col;
+    void main() { gl_Position = u_mvp * vec4(a_pos.xy, a_pos.z * u_h, 1.0); v_col = a_col; }`, FLAT, ['u_mvp', 'u_h'])
+
+  const buf = (arr) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return b }
+  // plain vertices: x y z  r g b a  size  (8 floats)
+  const plain = (P) => { const v = []; return { v, add(x, y, z, c, a, size) { v.push(x - 720, 450 - y, z, c[0] * a, c[1] * a, c[2] * a, a, size) } } }
+  const CREAM = [0.965, 0.953, 0.933], GOLD = [0.659, 0.518, 0.353]
+  // the dim floor: the same 7 x 6.062 hex grid, fading out with distance from the map
+  const floor = plain()
+  for (let j = -260; j <= 410; j++) for (let i = -230; i <= 440; i++) {
+    const x = i * 7 + (j & 1 ? 3.5 : 0), y = j * 6.062, d = Math.hypot((x - 720) / 1.3, y - 450)
+    const f = Math.min(1, Math.max(0, (2300 - d) / 500)); if (f > 0) floor.add(x, y, 0, CREAM, 0.07 * f, 2.5)
+  }
+  // stations: gold dots on stalks; New York Penn white with a ring
+  const ST = [[628, 701], [717, 504], [773, 587], [871, 541], [510, 789], [894, 496]], NYP = [704, 634], TOP = 95
+  const marks = plain(), lines = plain()
+  for (const [x, y] of ST) { marks.add(x, y, TOP, GOLD, 1, 10); lines.add(x, y, 30, GOLD, 0.7, 0); lines.add(x, y, TOP, GOLD, 0.7, 0) }
+  marks.add(NYP[0], NYP[1], TOP + 20, [0.965, 0.953, 0.933], 1, 10)
+  lines.add(NYP[0], NYP[1], 30, CREAM, 0.8, 0); lines.add(NYP[0], NYP[1], TOP + 20, CREAM, 0.8, 0)
+  for (let k = 0; k < 48; k++) for (const kk of [k, k + 1]) { const a = kk / 48 * Math.PI * 2
+    lines.add(NYP[0] + Math.cos(a) * 16, NYP[1] + Math.sin(a) * 16, TOP + 20, CREAM, 0.6, 0) }
+  const B = { floor: buf(floor.v), marks: buf(marks.v), lines: buf(lines.v) }
+  const N = { floor: floor.v.length / 8, marks: marks.v.length / 8, lines: lines.v.length / 8 }
+  let mapBuf = null, mapN = 0
+  fetch('dotmap-points.json').then((r) => r.json()).then((d) => { mapBuf = buf(d.dots); mapN = d.dots.length / d.stride })
+
+  // matrices (column-major)
+  const persp = (fy, asp, n, f) => { const t = 1 / Math.tan(fy / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0] }
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  const norm = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l) }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const lookAt = (e, c, up) => { const z = norm(sub(e, c)), x = norm(cross(up, z)), y = cross(z, x)
+    return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1] }
+  const mul = (a, b) => { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s } return o }
+
+  const FOVY = 35 * Math.PI / 180
+  let t = 0, last = 0
+  function draw(px, py, depth, now) {
+    if (!mapBuf || gl.isContextLost()) return
+    const dpr = Math.min(2, devicePixelRatio || 1), W = canvas.clientWidth, H = canvas.clientHeight
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr) }
+    // how much of the map shows across the screen: the page's own rule (cover on desktop, 940 units on portrait)
+    const visW = W < H ? 940 : W * 1440 / Math.max(W, 1.6 * H)
+    const asp = W / H, fx = 2 * Math.atan(Math.tan(FOVY / 2) * asp)
+    const dist = (visW / 2) / Math.tan(fx / 2) * (W < H ? 1.05 - 0.35 * tiltDeg / 36 : 1.05)   // portrait: closer as the tilt shrinks the map
+    const yaw = ((reduce ? 0.12 : Math.sin(now / 1000 * 0.05) * 0.1) + px * 0.22) * motion
+    const pitch = Math.max(0, tiltDeg * Math.PI / 180 + py * 0.14 * motion)   // radians from straight down
+    const target = [0, -10, 20]
+    const eye = [target[0] + dist * Math.sin(pitch) * Math.sin(yaw), target[1] - dist * Math.sin(pitch) * Math.cos(yaw), target[2] + dist * Math.cos(pitch)]
+    const mvp = mul(persp(FOVY, asp, 50, dist * 4), lookAt(eye, target, [-Math.sin(yaw), Math.cos(yaw), 0]))   // north is up; fine even looking straight down
+    const focal = (canvas.height / 2) / Math.tan(FOVY / 2)
+    gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    const plainDraw = (P, b, n, mode) => { gl.useProgram(P.p); gl.bindBuffer(gl.ARRAY_BUFFER, b)
+      const ap = gl.getAttribLocation(P.p, 'a_pos'), ac = gl.getAttribLocation(P.p, 'a_col'), as = gl.getAttribLocation(P.p, 'a_size')
+      gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 32, 0)
+      gl.enableVertexAttribArray(ac); gl.vertexAttribPointer(ac, 4, gl.FLOAT, false, 32, 12)
+      if (as >= 0) { gl.enableVertexAttribArray(as); gl.vertexAttribPointer(as, 1, gl.FLOAT, false, 32, 28) }
+      gl.uniformMatrix4fv(P.u.u_mvp, false, mvp); gl.uniform1f(P.u.u_h, depth); if (P.u.u_focal) gl.uniform1f(P.u.u_focal, focal * 1)
+      gl.drawArrays(mode, 0, n); for (const a of [ap, ac, as]) if (a >= 0) gl.disableVertexAttribArray(a) }
+    plainDraw(plainP, B.floor, N.floor, gl.POINTS)
+    plainDraw(lineP, B.lines, N.lines, gl.LINES)
+    // map dots
+    gl.useProgram(mapP.p); gl.bindBuffer(gl.ARRAY_BUFFER, mapBuf)
+    const ap = gl.getAttribLocation(mapP.p, 'a_pos'), ai = gl.getAttribLocation(mapP.p, 'a_info')
+    gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 24, 0)
+    gl.enableVertexAttribArray(ai); gl.vertexAttribPointer(ai, 4, gl.FLOAT, false, 24, 8)
+    gl.uniformMatrix4fv(mapP.u.u_mvp, false, mvp); gl.uniform1f(mapP.u.u_focal, focal); gl.uniform1f(mapP.u.u_h, depth)
+    gl.uniform1f(mapP.u.u_shift, (t * 20) % (170 * 230)); gl.uniform1f(mapP.u.u_gain, 1.2)
+    gl.drawArrays(gl.POINTS, 0, mapN); gl.disableVertexAttribArray(ap); gl.disableVertexAttribArray(ai)
+    plainDraw(plainP, B.marks, N.marks, gl.POINTS)
+  }
+  return { tick(now, px, py, depth) { if (now - last < 1000 / 30 - 1) return; last = now; if (!reduce) t += 1 / 30; draw(px, py, depth, now) } }   // reads tiltDeg and motion from the sliders
+})()
+
+// ---------- pulses: the site's dotmap-motion.js, with the canvas inside the map's box ----------
+// (On the real page the canvas reads the box's screen position; once the box tilts that no longer
+//  lines up, so here it sits inside the box and tilts with it. Fit = scale only.)
+const SPEED = 20, GAIN = 1.2, FPS = 24
+const VS = `attribute vec2 a_pos; attribute vec4 a_info; uniform vec2 u_res; uniform float u_s, u_dpr, u_shift, u_gain; varying vec4 v_col;
+  void main() { vec2 px = a_pos * u_s; gl_Position = vec4(px / u_res * 2.0 - 1.0, 0.0, 1.0); gl_Position.y = -gl_Position.y;
+    float li = a_info.y, s = a_info.z, dl = a_info.w, pulse = 0.0;
+    if (li >= 0.0) { float onLine = exp(-dl * dl / 32.0);
+      float d1 = mod(u_shift + li * 37.0 - s, 170.0), d2 = mod(s + u_shift * 0.8 + li * 53.0, 230.0);
+      pulse = max(exp(-d1 / 22.0), exp(-d2 / 22.0)) * onLine; }
+    float a = clamp(pulse * u_gain, 0.0, 1.0); v_col = vec4(vec3(0.953, 0.839, 0.651) * a, a);
+    gl_PointSize = (a > 0.0 ? 3.6 : 0.0) * u_s * u_dpr; }`
+const FS = `precision mediump float; varying vec4 v_col;
+  void main() { vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard; gl_FragColor = v_col; }`
+;(async () => {
+  const canvas = $('pulses'), gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false })
+  if (!gl) { canvas.remove(); return }
+  const data = await (await fetch('dotmap-points.json')).json()
+  const sh = (ty, src) => { const s = gl.createShader(ty); gl.shaderSource(s, src); gl.compileShader(s); return s }
+  const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS))
+  gl.linkProgram(prog); gl.useProgram(prog)
+  const U = {}; for (const n of ['u_res', 'u_s', 'u_dpr', 'u_shift', 'u_gain']) U[n] = gl.getUniformLocation(prog, n)
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data.dots), gl.STATIC_DRAW)
+  const count = data.dots.length / data.stride
+  const aPos = gl.getAttribLocation(prog, 'a_pos'), aInfo = gl.getAttribLocation(prog, 'a_info')
+  gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 24, 0)
+  gl.enableVertexAttribArray(aInfo); gl.vertexAttribPointer(aInfo, 4, gl.FLOAT, false, 24, 8)
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  let W = 0, H = 0, dpr = 1, t = 0, last = 0
+  function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr) }
+  function draw() { gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.uniform2f(U.u_res, W, H); gl.uniform1f(U.u_s, W / 1440); gl.uniform1f(U.u_dpr, dpr)
+    gl.uniform1f(U.u_shift, (t * SPEED) % (170 * 230)); gl.uniform1f(U.u_gain, GAIN); gl.drawArrays(gl.POINTS, 0, count) }
+  resize(); addEventListener('resize', () => { resize(); draw() })
+  if (reduce) { t = 4; draw(); return }
+  ;(function loop(now) { if (!document.hidden && now - last >= 1000 / FPS - 1) { last = now; t += 1 / FPS; draw() } requestAnimationFrame(loop) })(0)
+})()
+</script>
+</body>
+</html>

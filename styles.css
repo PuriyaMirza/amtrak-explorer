@@ -41,6 +41,8 @@ a:hover { color: #d9b98a; }
 .dotmap-box img, .dotmap-box svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .dotmap .dotfield { overflow: visible; }   /* the dim dots run past the box to the screen's edges */
 .dotmap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* dotmap-motion.js drew the map in 3D: hide the SVG version (kept as the no-WebGL fallback) */
+.dotmap.gl3d .dotmap-box { visibility: hidden; }
 /* Portrait phones: zoom out so the whole region fits the width. The region spans
    about x 280-1160 of the 1440 box; 940 units across the screen leaves a margin.
    Its centre sits about at the screen's middle. */
