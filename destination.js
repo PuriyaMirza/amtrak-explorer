@@ -7,7 +7,7 @@
 // regionOf (stations.js), so station matching, the service-day rule,
 // boarding restrictions and the feed's date window all behave exactly as in
 // the ask box. Plain data, no prompt text, no AI in the path.
-import { findDirectTrains } from './schedule.js'
+import { findDirectTrains, legMiles } from './schedule.js'
 import { stationName } from './home-station.js'
 import { regionOf } from './stations.js'
 
@@ -48,7 +48,8 @@ export function formatMinutes(minutes) {
 //
 // Returns
 //   { from, to, date, weekday, trainsPerDay, fastest, median, earliest, latest,
-//     routes, medianPartial, outsideFeed, ok, notes }
+//     routes, medianPartial, outsideFeed, ok, notes, distance }
+// distance (B9) = legMiles: { miles, stops, train } (an estimate), or null
 // where fastest/earliest/latest are trains as findDirectTrains returns them,
 // median is { minutes, duration }, and routes are route names, most trains first.
 // A matched `to` also carries `state` ('PA') and `regions` (['Mid-Atlantic',
@@ -81,6 +82,16 @@ export async function destinationSummary(sql, { from, to, date, today }) {
     }
   }
 
+  // The distance tile (B9). Decoration too: a failure leaves it out.
+  let distance = null
+  if (matched) {
+    try {
+      distance = await legMiles(sql, { from: r.from.stop_id, to: r.to.stop_id })
+    } catch (err) {
+      console.error('legMiles failed:', err)
+    }
+  }
+
   return {
     from: withDisplayName(r.from),
     to: r.to?.status === 'matched' ? { ...withDisplayName(r.to), ...place } : withDisplayName(r.to),
@@ -96,5 +107,6 @@ export async function destinationSummary(sql, { from, to, date, today }) {
     outsideFeed: r.outsideFeed,
     ok: matched,
     notes: r.notes,
+    distance,
   }
 }

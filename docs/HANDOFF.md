@@ -6,7 +6,7 @@ Written 2026-10-30, right after prompt v6 merged (PR #22, eval 42/42). Read this
 **Update 2026-12-12:** the browse components from the Stamp blues Figma sheet come first now
 (`docs/PRD.md` §7.1 v2: nine steps, one PR each; step 1, this spec, is done). B0 (Chip + Pill) and
 B4 (finder engine, `/api/weekend`), B5 (travel window, card 04) B1 (trip cards) and B6 (filters + empty
-state), B8 (regions) and B2 (overnight leg timeline) are done; the next session is **B9, data freshness + B3 extras** (PRD §7.1 B9; open questions: the GTFS load date, and whether to ship the distance tile). The write-up section below still holds and waits until after that phase.
+state), B8 (regions), B2 (overnight leg timeline) and B9 (data freshness + B3 extras) are done: **the browse phase is complete** (2026-12-13). The next session is the write-up below.
 
 **Write-up #1 (roadmap D): the eval methodology.** It is Puriya's to write
 (PRD D12). See "Next session" below for what Claude does and doesn't do.
@@ -110,9 +110,9 @@ build; the write-up proves you can think about quality and measurement.
 | Item | Size (guess) | Notes |
 |---|---|---|
 | **Structural eval checks** | 1 session | Rewrite schedule cases to assert tool inputs where possible. Feeds the write-up's last section. |
-| **Stamp blues components (PRD §7.1 v2)** | 6 PRs | B0, B4, B5, B1, B6, B8, B2 done. Next: B9 data freshness + B3 extras (the last step). |
+| **Stamp blues components (PRD §7.1 v2)** | Done | All nine steps shipped (B9 last, 2026-12-13). |
 | **Count-headline wording** | Small + eval run | Only if it recurs (see below). Would be prompt v7. |
-| **Route distance** | Resolved | No `shape_dist_traveled` in Neon (checked 2026-12-12). PRD §7.1 v2 B9: an "est., station to station" tile instead. |
+| **Route distance** | Resolved | No `shape_dist_traveled` in Neon (checked 2026-12-12). PRD §7.1 v2 B9: an "est., station to station" tile instead (shipped: `legMiles`, haversine + `LAG()` in SQL). |
 | **Inert RLS on `events`** | Decision | Drop or keep (zero policies; functions connect as owner). |
 
 ## Open items

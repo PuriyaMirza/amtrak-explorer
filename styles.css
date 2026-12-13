@@ -192,7 +192,8 @@ code { background: var(--surface-3); padding: 1px 5px; border-radius: 4px; font-
 .stat-value { display: block; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .stat-label { display: block; font-size: 12px; opacity: 0.75; margin-top: 2px; }
 .dest-routes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
-.dest-actions { display: flex; gap: 10px; margin-top: 14px; }
+.dest-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.dest-actions > * { white-space: nowrap; }
 .dest-link {
   font-size: 14px; font-weight: 700; color: var(--surface-4); background: var(--surface-2);
   border-radius: 8px; padding: 11px 18px; text-decoration: none;
@@ -396,3 +397,9 @@ code { background: var(--surface-3); padding: 1px 5px; border-radius: 4px; font-
 .empty-title { font-size: 24px; font-weight: 800; }
 .empty-try { font-weight: 700; color: var(--surface-2); margin-top: 6px !important; }
 .empty-state .chip-row { justify-content: center; }
+
+/* ---- Data freshness (B9) ---- */
+.feed-line { display: block; margin: 0 0 6px; font-size: 12px; opacity: 0.8; }
+.feed-line[hidden] { display: none; }
+.finder .feed-line, #finder-feed { margin-top: 14px; }
+.feed-line .pill { font-size: 11px; }

@@ -88,9 +88,11 @@
     </div>
     <hr class="rule">
     <div id="finder" class="finder"></div>
+    <p id="finder-feed" class="feed-line" hidden></p>
   </section>
 
   <footer class="credit">
+    <span id="feed-line" class="feed-line" hidden></span>
     Header photo: Moynihan Train Hall, by D. Benjamin Miller,
     <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="license noopener" target="_blank">CC0</a>, via
     <a href="https://commons.wikimedia.org/wiki/File:Moynihan_Train_Hall_interior,_Dec_27_2022.jpg" rel="noopener" target="_blank">Wikimedia Commons</a>.
@@ -293,11 +295,18 @@
         stat(d.median.duration, d.medianPartial ? 'median (first 100 trains)' : 'median') +
         stat(d.trainsPerDay, d.trainsPerDay === 1 ? 'train that day' : 'trains that day') +
         stat(`${d.earliest.depart} – ${d.latest.depart}`, 'first – last departure (ET)') +
+        // B9: an estimate (straight lines between the stops of the train with the most
+        // stops), so it is never called the route distance. The title says why.
+        (Number.isFinite(d.distance?.miles)
+          ? `<div class="stat" title="Straight lines between the stops of train ${escapeHtml(d.distance.train)}; the track is a few percent longer.">` +
+            `<span class="stat-value">~${escapeHtml(d.distance.miles)} mi</span><span class="stat-label">est., station to station</span></div>`
+          : '') +
         '</div>'
       const routes = '<div class="dest-routes">' +
         d.routes.map((r) => `<span class="pill pill--soft">${escapeHtml(r)}</span>`).join('') + '</div>'
       const actions = '<div class="dest-actions">' +
         '<a class="dest-link" href="https://www.amtrak.com/" target="_blank" rel="noopener noreferrer">Amtrak.com →</a>' +
+        `<button type="button" class="dest-close" data-action="show-on-map" data-stop="${escapeHtml(d.to.stop_id)}">Show on map</button>` +
         close + '</div>'
       return title + tiles + routes + actions + holiday
     }
@@ -376,6 +385,17 @@
     }
 
     destination.addEventListener('click', (event) => {
+      // B9: scroll to the map, fly to the station, open its preview. The map loads
+      // lazily on scroll, so this waits for it (mapReady) the first time.
+      const onMap = event.target.closest('[data-action="show-on-map"]')
+      if (onMap) {
+        const stopId = onMap.dataset.stop
+        mapEl.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        startMap()
+        mapReady.then((m) => m?.showStation(stopId))
+        logEvent('click', { target_type: 'show_on_map', target_id: stopId, result_group: 'destination' })
+        return
+      }
       if (event.target.closest('[data-action="close-destination"]')) {
         destinationRequest++
         destination.hidden = true
@@ -391,8 +411,17 @@
     const mapEl = document.getElementById('map')
     const mapStatus = document.getElementById('map-status')
     let stationMap = null
+    let mapStarted = null
+    // Resolves with the map (or null if it failed), once, whoever started it.
+    let resolveMap
+    const mapReady = new Promise((resolve) => { resolveMap = resolve })
 
-    async function startMap() {
+    function startMap() {
+      mapStarted ??= loadMap().then(() => resolveMap(stationMap))
+      return mapStarted
+    }
+
+    async function loadMap() {
       try {
         const { initMap } = await import('./map.js')
         stationMap = await initMap(mapEl, {
@@ -466,7 +495,7 @@
         // A trip card's "More times" or "Check fares" (result_position = the card's rank).
         onCard: (kind, dest, position) => {
           logEvent('click', {
-            target_type: kind === 'amtrak' ? 'amtrak_link' : 'trip_more_times',
+            target_type: { amtrak: 'amtrak_link', more: 'trip_more_times', stops: 'trip_stops' }[kind] ?? kind,
             target_id: dest.station.stop_id,
             target_label: dest.station.name,
             result_position: position,
@@ -477,6 +506,28 @@
     }).catch(() => {
       document.getElementById('finder').textContent = "The weekend finder couldn't load. Search still works."
     })
+
+    // ---- Data freshness (B9) ----
+    // One line, in the footer and under the finder: where the schedule data came
+    // from, when it was loaded, the dates it covers. A pill when the feed is
+    // within 30 days of its end. Our own table's values, set with textContent.
+    Promise.all([fetch('/api/feed').then((r) => (r.ok ? r.json() : null)), import('./feed.js'), import('./schedule.js')])
+      .then(([info, { feedModel }, { todayInNewYork }]) => {
+        const m = feedModel(info, todayInNewYork())
+        if (!m) return
+        for (const id of ['feed-line', 'finder-feed']) {
+          const node = document.getElementById(id)
+          node.textContent = m.line
+          if (m.warning) {
+            const pill = document.createElement('span')
+            pill.className = 'pill pill--highlight'
+            pill.textContent = m.warning
+            node.append(' ', pill)
+          }
+          node.hidden = false
+        }
+      })
+      .catch(() => {}) // decoration only: no line if it fails
 
     // ---- Natural-language ask ----
     // Posts the question to our own serverless function. That function holds

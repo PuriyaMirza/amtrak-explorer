@@ -47,6 +47,8 @@ export function textResponse(text, usage = { input_tokens: 150, output_tokens: 3
 //     "FROM>TO" -> rows shaped like the legs query's output), `window`
 //     (the feed's first/last calendar day)
 //   tripStops (schedule.js): `tripRows`, keyed trip id -> stop rows
+//   legMiles (schedule.js): `miles`, keyed "FROM>TO" -> { train, stops, miles }
+//   feedInfo (feed.js): `feed`, the feed_info row joined with the calendar days
 //   regionOf (stations.js): `regions`, keyed stop_id -> { state, region }
 //   weekend finder (findDirectTrainsAll): `fanOut`, keyed "from:NYP" / "to:NYP"
 //     -> rows shaped like the legs query plus other_id / other_name / other_tz
@@ -61,6 +63,8 @@ export function fakeSql({
   insertFail = null,
   regions = {},
   tripRows = {},
+  miles = {},
+  feed = null,
 } = {}) {
   const calls = []
   const sql = async (strings, ...values) => {
@@ -75,6 +79,10 @@ export function fakeSql({
     }
     // schedule.js tripStops. values = [tripId]; tripRows = { '123': rows in stop_sequence order }
     if (text.includes('/* trip stops */')) return tripRows[values[0]] ?? []
+    // schedule.js legMiles. values = [from, to]; miles = { 'NYP>PHL': { train, stops, miles } }
+    if (text.includes('/* leg miles */')) return miles[`${values[0]}>${values[1]}`] ? [miles[`${values[0]}>${values[1]}`]] : []
+    // feed.js feedInfo: the one feed_info row (null = no row)
+    if (text.includes('/* feed info */')) return feed ? [feed] : []
     if (text.includes('from stops s')) return stations
     if (text.includes('from routes r')) return routes
     // schedule.js: station lookup. values = [lookup, pattern]; the pattern is

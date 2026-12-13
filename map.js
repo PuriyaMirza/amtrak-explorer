@@ -320,6 +320,16 @@ export async function initMap(container, {
 
   return {
     stationCount: stations.length,
+    // B9 "Show on map": fly to a station and open its preview, as if tapped.
+    // Unknown ids (or the home station, which has no preview) do nothing.
+    showStation(id) {
+      const s = stations.find((x) => x.id === id)
+      if (!s || id === currentHome) return false
+      const coordinates = [s.lon, s.lat]
+      map.flyTo({ center: coordinates, zoom: Math.max(map.getZoom(), 9) })
+      map.once('moveend', () => openStation({ properties: { id: s.id, name: s.name }, geometry: { coordinates } }))
+      return true
+    },
     setHome(id) {
       currentHome = id
       popup?.remove() // its numbers were "from" the old home station
