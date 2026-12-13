@@ -122,15 +122,13 @@
       float p = u_spark * (0.002 + 0.03 * o * o);
       float spark = (r < p ? 1.0 : (r < p * 2.5 ? 0.4 : 0.0)) * u_on.y;
 
-      // Strength lifts the whole pulse, so the head hits full brightness and the
-      // tail stays visible longer; the head also grows and turns near-white.
+      // Strength lifts the whole pulse, so the head hits full opacity and the
+      // tail stays visible longer. Only opacity changes: same size, same colour.
       float lit = clamp(pulse * u_gain, 0.0, 1.0);
       float a = clamp(max(lit, spark), 0.0, 1.0);
-      vec3 warm = mix(vec3(0.953, 0.839, 0.651), vec3(1.0, 0.98, 0.94), smoothstep(0.6, 1.0, pulse * u_gain - 0.4));
-      vec3 col = lit > spark ? warm : vec3(0.965, 0.953, 0.933);
+      vec3 col = lit > spark ? vec3(0.953, 0.839, 0.651) : vec3(0.965, 0.953, 0.933);
       v_col = vec4(col * a, a);                          // premultiplied
-      float grow = 1.0 + 0.9 * smoothstep(0.5, 1.0, pulse); // head dots up to ~2x the size
-      gl_PointSize = (a > 0.0 ? 3.6 * grow : 0.0) * u_fit.x * u_dpr;
+      gl_PointSize = (a > 0.0 ? 3.6 : 0.0) * u_fit.x * u_dpr;
     }`
   const FS = `
     precision mediump float;
