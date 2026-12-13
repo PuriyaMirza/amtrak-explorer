@@ -108,7 +108,13 @@ filters.js          B6 smart filters: Skip Acela / No overnight chips, depart-af
 holidays.js         usFederalHolidays(year) / holidayMap(start, end): computed US federal holidays with
                     observed dates (pure, tested). Holiday schedules are NOT in the feed; this only marks them
 stations.js         listStations(sql) — every TRAIN station (route_type 2) with lat/lon, junk
-                    names dropped, our display names. One fixed query, no request input
+                    names dropped, our display names, + state/regions (left join station_regions).
+                    One fixed query, no request input. regionOf(sql, stopId) for one station (B3)
+regions.js          B8 region map (signed off 2026-12-13; only NYP is Mid-Atlantic among NY stations),
+                    NEC_STATIONS (29, Washington–Boston main line, a second label), stationRegions(),
+                    plain-JS point-in-polygon. Pure; browser-safe
+scripts/            build-regions.js: one-off (dev only, us-atlas Census boundaries) that writes
+                    sql/002_station_regions.sql; hand list HAND for Canada + 2 border fixes
 map.js              the station map (card 03): MapLibre GL JS 6.13.0 (ES module, CDN, pinned)
                     + OpenFreeMap Positron tiles, no API key. Loaded lazily on scroll;
                     clustered pins, home pin highlighted. Each pin has an invisible 22 px
@@ -159,7 +165,8 @@ eval/RESULTS.md     run log, one row per eval run (header explains columns)
 test/               `npm test` (node:test, no network). `render-answer.test.js` lifts
                     renderAnswer out of index.html and pins the v5 line format — the evals
                     score answer text, not the page, so this is the only guard on the UI
-sql/                events table, reconstructed from the live DB (2026-10-23)
+sql/                events table, reconstructed from the live DB (2026-10-23); 002_station_regions.sql
+                    (generated seed, applied to Neon 2026-12-13, 525 rows)
 ```
 
 ### Running evals
@@ -224,6 +231,7 @@ Neon project `amtrak-explorer`. Connection string lives in Vercel as
 | `stop_times` | 35,691 | times run past `24:00:00` for overnight trips |
 | `calendar` | 392 | |
 | `events` | growing | usage log |
+| `station_regions` | 525 | B8: `stop_id` (PK, FK stops), `state`, `region`; every train station |
 
 ### `events` columns (15)
 ```
