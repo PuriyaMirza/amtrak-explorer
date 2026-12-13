@@ -4,8 +4,8 @@
 //
 // Region list signed off by Puriya, 2026-12-13. Every New York State station
 // is Upstate NY except New York Penn (NYP), which is Mid-Atlantic.
-// "Northeast Corridor" is NOT stored: it is derived at query time (any
-// station served by Acela or Northeast Regional), so it can't go stale.
+// "Northeast Corridor" is NOT stored in station_regions: it is NEC_STATIONS
+// below, a second label on top of the station's region.
 
 export const REGIONS = [
   'New England', 'Upstate NY', 'Mid-Atlantic', 'South', 'Midwest', 'West', 'Canada',
@@ -27,6 +27,26 @@ export const STATE_REGION = Object.fromEntries(
 
 // Station-level exceptions to the state rule.
 export const STATION_REGION = { NYP: 'Mid-Atlantic' }
+
+// The Northeast Corridor, Washington to Boston main line only (Puriya,
+// 2026-12-13): the 29 stations in DC, MD, DE, PA, NJ, NY, CT, RI and MA that
+// Acela or Northeast Regional trains serve (checked against the feed
+// 2026-12-13), minus the Hartford–Springfield branch (BER, MDN, WFD, HFD, WND,
+// WNL, SPG). Not "served by Northeast Regional" alone: that would also take in
+// 17 Virginia stations down to Roanoke and Norfolk.
+export const NEC_STATIONS = new Set([
+  'WAS', 'NCR', 'BWI', 'BAL', 'ABE', 'NRK', 'WIL', 'PHL', 'TRE', 'PJC', 'NBK', 'MET', 'EWR',
+  'NWK', 'NYP', 'NRO', 'STM', 'BRP', 'NHV', 'STS', 'OSB', 'NLC', 'MYS', 'WLY', 'KIN', 'PVD',
+  'RTE', 'BBY', 'BOS',
+])
+
+// The labels a station carries, its own region first:
+// stationRegions('Mid-Atlantic', 'NYP') -> ['Mid-Atlantic', 'Northeast Corridor'].
+// No region (a station missing from station_regions) -> [].
+export function stationRegions(region, stopId) {
+  if (!region) return []
+  return NEC_STATIONS.has(stopId) ? [region, 'Northeast Corridor'] : [region]
+}
 
 // regionFor('NY', 'ALB') -> 'Upstate NY'; regionFor('NY', 'NYP') -> 'Mid-Atlantic'.
 // Unknown state -> null (the seed script refuses to write a null region).

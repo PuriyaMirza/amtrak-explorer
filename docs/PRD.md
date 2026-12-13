@@ -340,7 +340,7 @@ As v1, minus the sleeper pill:
 
   | Region | States |
   |---|---|
-  | Northeast Corridor | **Derived, not stored:** any station served by Acela or Northeast Regional |
+  | Northeast Corridor | **Not stored; a second label.** Washington–Boston main line only (Puriya, 2026-12-13): the 29 stations `NEC_STATIONS` in `regions.js`. "Served by Acela/Northeast Regional" alone would add 17 Virginia stations (Roanoke, Norfolk) and the Hartford–Springfield branch (7) |
   | New England | ME, NH, VT, MA, RI, CT |
   | Upstate NY | NY, except NYP |
   | Mid-Atlantic | NJ, PA, DE, MD, DC + NYP |
@@ -357,7 +357,12 @@ As v1, minus the sleeper pill:
   BLF Bellows Falls → VT and TXA Texarkana → AR (Amtrak's listing), both found by the script's
   "within 3 km of another state" report; the other 38 border stations were checked by hand and are
   right. CBN "Canadian Border" is a border stop on the NY side → Upstate NY.
-- `listStations` and `destinationSummary` return `state` and `regions[]`. B3 shows the eyebrow
+- **Applied to Neon 2026-12-13** (one transaction; MD5 of all 525 rows matches the seed file; 0 train
+  stations without a row).
+- `listStations` and `destinationSummary` return `state` and `regions[]` (built 2026-12-13: `regions`
+  = own region, then 'Northeast Corridor' if on the main line; `listStations` left-joins so a missing
+  row never hides a pin; `destinationSummary` looks the region up via `regionOf` in `stations.js` and
+  still returns its numbers if that lookup fails). B3 shows the eyebrow
   "<REGION> · <STATE>" (Northeast Corridor not used as the eyebrow).
 - Acceptance: every train station in `listStations` has a row (test against a fixture + a live count
   check in the PR); NYP is Mid-Atlantic + Northeast Corridor.

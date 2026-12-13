@@ -157,3 +157,30 @@ test('endpoint: a database error is a 500 with the message', async () => {
   assert.equal(res.statusCode, 500)
   assert.equal(res.body.error, 'db down')
 })
+
+// ---- B8: the destination's state and regions ----
+
+test('a matched destination carries state + regions (NEC label on the main line)', async () => {
+  const sql = fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS }, regions: { BOS: { state: 'MA', region: 'New England' } } })
+  const s = await destinationSummary(sql, { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.equal(s.to.state, 'MA')
+  assert.deepEqual(s.to.regions, ['New England', 'Northeast Corridor'])
+  assert.equal(s.to.name, 'Boston South Station')
+  // looked up by the resolved id, as a bound parameter
+  const q = sql.calls.find((c) => c.text.includes('from station_regions'))
+  assert.deepEqual(q.values, ['BOS'])
+})
+
+test('no station_regions row, or the lookup failing, still returns the numbers', async () => {
+  const s = await destinationSummary(sqlFor(), { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.deepEqual([s.to.state, s.to.regions, s.trainsPerDay], [null, [], 5])
+
+  const failing = sqlFor()
+  const real = failing
+  const sql = async (strings, ...values) => {
+    if (strings.join('?').includes('from station_regions')) throw new Error('relation does not exist')
+    return real(strings, ...values)
+  }
+  const s2 = await destinationSummary(sql, { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.deepEqual([s2.to.state, s2.to.regions, s2.trainsPerDay], [null, [], 5])
+})

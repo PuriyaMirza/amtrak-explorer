@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { REGIONS, STATE_REGION, STATE_CODES, regionFor, containsPoint, distanceKm } from '../regions.js'
+import { REGIONS, STATE_REGION, STATE_CODES, NEC_STATIONS, regionFor, stationRegions, containsPoint, distanceKm } from '../regions.js'
 import { assign, parseStations, seedSql, HAND } from '../scripts/build-regions.js'
 
 test('region list as signed off: NYP Mid-Atlantic, every other NY station Upstate', () => {
@@ -92,4 +92,19 @@ test('the committed seed: 525 stations, signed-off spot checks', () => {
   for (const id of ['YNY', 'NRO', 'CRT']) assert.equal(by[id].region, 'Upstate NY')
   assert.deepEqual([by.BLF.state, by.TXA.state, by.NFS.state], ['VT', 'AR', 'ON'])
   for (const r of rows) assert.ok(REGIONS.includes(r.region), r.id)
+})
+
+test('Northeast Corridor: Washington–Boston main line only (29), no Hartford line, no Virginia', () => {
+  assert.equal(NEC_STATIONS.size, 29)
+  for (const id of ['WAS', 'BAL', 'PHL', 'NYP', 'NRO', 'NHV', 'PVD', 'BOS']) assert.ok(NEC_STATIONS.has(id), id)
+  for (const id of ['HFD', 'SPG', 'RVR', 'NFK', 'RNK', 'ALX', 'HAR']) assert.ok(!NEC_STATIONS.has(id), id)
+  assert.deepEqual(stationRegions('Mid-Atlantic', 'NYP'), ['Mid-Atlantic', 'Northeast Corridor'])
+  assert.deepEqual(stationRegions('New England', 'HFD'), ['New England'])
+  assert.deepEqual(stationRegions(null, 'NYP'), [])
+})
+
+test('every NEC station is in the seed, in a DC–MA state', () => {
+  const seed = readFileSync(new URL('../sql/002_station_regions.sql', import.meta.url), 'utf8')
+  const state = Object.fromEntries([...seed.matchAll(/\('([A-Z0-9]+)', '([A-Z]{2})'/g)].map(([, id, st]) => [id, st]))
+  for (const id of NEC_STATIONS) assert.ok(['DC', 'MD', 'DE', 'PA', 'NJ', 'NY', 'CT', 'RI', 'MA'].includes(state[id]), id)
 })

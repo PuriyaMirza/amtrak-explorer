@@ -2,12 +2,14 @@
 // Figma sheet 07). "From your home station to X on a date: fastest, median,
 // trains per day, earliest/latest departure, and the routes that serve it."
 //
-// Like weekend.js, there is NO SQL here: everything comes from
-// findDirectTrains (schedule.js), so station matching, the service-day rule,
+// Like weekend.js, there is NO SQL here: the trains come from
+// findDirectTrains (schedule.js) and the destination's state/regions (B8) from
+// regionOf (stations.js), so station matching, the service-day rule,
 // boarding restrictions and the feed's date window all behave exactly as in
 // the ask box. Plain data, no prompt text, no AI in the path.
 import { findDirectTrains } from './schedule.js'
 import { stationName } from './home-station.js'
+import { regionOf } from './stations.js'
 
 // Our display name where we have one ("New York Penn Station", not the feed's
 // "Ny Moynihan Train Hall At Penn Station"), the same names the picker and the
@@ -49,6 +51,8 @@ export function formatMinutes(minutes) {
 //     routes, medianPartial, outsideFeed, ok, notes }
 // where fastest/earliest/latest are trains as findDirectTrains returns them,
 // median is { minutes, duration }, and routes are route names, most trains first.
+// A matched `to` also carries `state` ('PA') and `regions` (['Mid-Atlantic',
+// 'Northeast Corridor']) from station_regions.
 // `ok` is false when a station didn't match or the pair is the same station;
 // the notes from findDirectTrains say why.
 export async function destinationSummary(sql, { from, to, date, today }) {
@@ -66,9 +70,20 @@ export async function destinationSummary(sql, { from, to, date, today }) {
 
   const matched = r.from?.status === 'matched' && r.to?.status === 'matched' && r.from.stop_id !== r.to.stop_id
 
+  // The header's "MID-ATLANTIC · PA" eyebrow (B8). Decoration only: if the
+  // lookup fails, the numbers still come back, without a state.
+  let place = { state: null, regions: [] }
+  if (r.to?.status === 'matched') {
+    try {
+      place = await regionOf(sql, r.to.stop_id)
+    } catch (err) {
+      console.error('regionOf failed:', err)
+    }
+  }
+
   return {
     from: withDisplayName(r.from),
-    to: withDisplayName(r.to),
+    to: r.to?.status === 'matched' ? { ...withDisplayName(r.to), ...place } : withDisplayName(r.to),
     date: r.date,
     weekday: r.weekday,
     trainsPerDay: r.summary.count,
