@@ -73,10 +73,12 @@
   showMode()
 
   // ---- ?tune sliders for the "feel" values ----
+  // Sliders set their starting values without drawing: WebGL isn't set up yet at
+  // this point (calling draw() here threw and stopped the whole script).
   const bind = (id, key, toVal, fmt) => {
     const el = document.getElementById(id), out = document.getElementById(id + '-v')
-    const set = () => { state[key] = toVal(+el.value); out.textContent = fmt(+el.value); draw() }
-    el.addEventListener('input', set); set()
+    const set = () => { state[key] = toVal(+el.value); out.textContent = fmt(+el.value) }
+    el.addEventListener('input', () => { set(); draw() }); set()
   }
   if (qs.has('tune')) document.getElementById('tune').hidden = false
   bind('speed', 'speed', (v) => v, (v) => v + ' px/s')
