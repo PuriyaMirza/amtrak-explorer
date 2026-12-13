@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dot map motion lab</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400&family=Cormorant+Garamond:wght@400&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #191a18; color: #f3efe8; font-family: 'Jost', system-ui, sans-serif; font-weight: 300; }
+    .dotmap { position: fixed; inset: 0; height: 100vh; pointer-events: none; }
+    .dotmap img, .dotmap svg, .dotmap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .dotmap img { object-fit: cover; }   /* must match the overlay's xMidYMid slice and the canvas transform */
+    .head { position: relative; z-index: 1; padding: 40px max(4vw, 16px); max-width: 560px; }
+    h1 { margin: 0; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 400; font-size: clamp(40px, 5vw, 64px); line-height: 1.05; }
+    p { margin: 14px 0 0; color: #c9c3b8; font-size: 15px; line-height: 1.55; }
+    .modes { display: flex; margin-top: 22px; }
+    .modes button { font: inherit; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; min-height: 44px; padding: 0 18px;
+      color: #f3efe8; background: rgba(25,26,24,.7); border: 1px solid #6b665e; margin-right: -1px; cursor: pointer; }
+    .modes button[aria-pressed="true"] { background: #f3efe8; color: #191a18; border-color: #f3efe8; }
+    .modes button:focus-visible { outline: 2px solid #d9b98a; outline-offset: 2px; position: relative; }
+    .tune { position: fixed; z-index: 2; right: 16px; bottom: 16px; background: #24221f; border: 1px solid #4a4741; padding: 12px 14px; font-size: 13px; }
+    .tune label { display: block; margin: 6px 0; } .tune input { width: 180px; vertical-align: middle; }
+    .tune[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="dotmap" aria-hidden="true">
+    <img src="/dots-full.svg" alt="">
+    <canvas id="glints"></canvas>
+    <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+      <g fill="#a8845a">
+        <circle cx="628" cy="701" r="5"/><circle cx="717" cy="504" r="5"/><circle cx="773" cy="587" r="5"/>
+        <circle cx="871" cy="541" r="5"/><circle cx="510" cy="789" r="5"/><circle cx="894" cy="496" r="5"/>
+      </g>
+      <circle cx="704" cy="634" r="16" fill="none" stroke="#f6f3ee" stroke-width="1" opacity=".7"/>
+      <circle cx="704" cy="634" r="5" fill="#f6f3ee"/>
+    </svg>
+  </div>
+
+  <div class="head">
+    <h1>Motion lab</h1>
+    <p id="note">Three takes on moving light over the dot map. The dots underneath are the exact dots-full.svg; only the highlights move, at 24 frames a second.</p>
+    <div class="modes" role="group" aria-label="Motion">
+      <button type="button" data-mode="pulse">Pulses</button>
+      <button type="button" data-mode="sparkle">Sparkle</button>
+      <button type="button" data-mode="both">Both</button>
+    </div>
+  </div>
+
+  <div class="tune" id="tune" hidden>
+    <label>Pulse speed <input id="speed" type="range" min="10" max="200" value="60"> <span id="speed-v"></span></label>
+    <label>Sparkle <input id="spark" type="range" min="0" max="100" value="50"> <span id="spark-v"></span></label>
+  </div>
+
+<script>
+{
+  const FPS_CAP = 24 // on purpose: the jump between frames is what makes glints pop (see the Sun Water hand-off)
+  const qs = new URLSearchParams(location.search)
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const canvas = document.getElementById('glints')
+  const note = document.getElementById('note')
+  const state = { mode: ['pulse', 'sparkle', 'both'].includes(qs.get('mode')) ? qs.get('mode') : 'both',
+    speed: 60, spark: 0.5, frame: 0, t: 0 }
+
+  // ---- mode buttons, ?mode= kept in the URL so a link opens the same take ----
+  const buttons = [...document.querySelectorAll('[data-mode]')]
+  const showMode = () => buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)))
+  buttons.forEach((b) => b.addEventListener('click', () => {
+    state.mode = b.dataset.mode; showMode()
+    const u = new URL(location.href); u.searchParams.set('mode', state.mode); history.replaceState(null, '', u)
+    draw()
+  }))
+  showMode()
+
+  // ---- ?tune sliders for the "feel" values ----
+  const bind = (id, key, toVal, fmt) => {
+    const el = document.getElementById(id), out = document.getElementById(id + '-v')
+    const set = () => { state[key] = toVal(+el.value); out.textContent = fmt(+el.value); draw() }
+    el.addEventListener('input', set); set()
+  }
+  if (qs.has('tune')) document.getElementById('tune').hidden = false
+  bind('speed', 'speed', (v) => v, (v) => v + ' px/s')
+  bind('spark', 'spark', (v) => v / 100, (v) => String(v))
+
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false })
+  if (!gl) { note.textContent = 'This browser has no WebGL, so the map stays still.'; canvas.remove() }
+
+  const VS = `
+    precision highp float;
+    attribute vec2 a_pos;      // dot position in the 1440x900 map space
+    attribute vec4 a_info;     // base opacity, line index (-1 = none), distance along the line, distance to it
+    uniform vec2 u_res;        // canvas size in CSS px
+    uniform vec3 u_fit;        // cover transform: scale, offset x, offset y
+    uniform float u_dpr;
+    uniform float u_frame;     // 0..250, steps at 24 fps
+    uniform float u_shift;     // pulse travel in px, wrapped on the CPU so precision never drifts
+    uniform vec2 u_on;         // x: pulses on, y: sparkle on
+    uniform float u_spark;     // sparkle amount 0..1
+    varying vec4 v_col;
+
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+    void main() {
+      vec2 px = u_fit.yz + a_pos * u_fit.x;
+      gl_Position = vec4(px / u_res * 2.0 - 1.0, 0.0, 1.0);
+      gl_Position.y = -gl_Position.y;
+
+      float o = a_info.x, li = a_info.y, s = a_info.z, dl = a_info.w;
+
+      // Pulses: a train of light runs along each rail line, with a short fading tail.
+      // Two trains per line, opposite directions, different spacing.
+      float pulse = 0.0;
+      if (li >= 0.0) {
+        float onLine = exp(-dl * dl / 32.0);             // only dots right on the line
+        float d1 = mod(u_shift + li * 37.0 - s, 170.0);         // tail length behind train 1's head
+        float d2 = mod(s + u_shift * 0.8 + li * 53.0, 230.0);   // train 2 runs the other way
+        pulse = max(exp(-d1 / 22.0), exp(-d2 / 22.0)) * onLine * u_on.x;
+      }
+
+      // Sparkle: a dot catches the light for a few frames, then lets go. Brighter
+      // dots (rail lines, towns) catch it more often. Hash of position + time slot.
+      float seed = hash(a_pos);
+      float slot = floor((u_frame + seed * 251.0) / 3.0);
+      float r = hash(a_pos * 0.731 + vec2(slot, slot * 1.37));
+      float p = u_spark * (0.002 + 0.03 * o * o);
+      float spark = (r < p ? 1.0 : (r < p * 2.5 ? 0.4 : 0.0)) * u_on.y;
+
+      float a = clamp(max(pulse * 0.95, spark), 0.0, 1.0);
+      vec3 col = pulse > spark ? vec3(0.953, 0.839, 0.651) : vec3(0.965, 0.953, 0.933);
+      v_col = vec4(col * a, a);                          // premultiplied
+      gl_PointSize = (a > 0.0 ? 3.6 : 0.0) * u_fit.x * u_dpr;
+    }`
+  const FS = `
+    precision mediump float;
+    varying vec4 v_col;
+    void main() {
+      vec2 c = gl_PointCoord - 0.5;
+      if (dot(c, c) > 0.25) discard;                     // round points
+      gl_FragColor = v_col;
+    }`
+
+  let prog, buf, count = 0, loc = {}
+  function build(data) {
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s)
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s }
+    prog = gl.createProgram()
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS))
+    gl.linkProgram(prog); gl.useProgram(prog)
+    for (const n of ['u_res', 'u_fit', 'u_dpr', 'u_frame', 'u_shift', 'u_on', 'u_spark']) loc[n] = gl.getUniformLocation(prog, n)
+    // One static buffer: x, y, opacity, line, distance along, distance to (6 floats, 24 bytes).
+    buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data.dots), gl.STATIC_DRAW)
+    count = data.dots.length / data.stride
+    const aPos = gl.getAttribLocation(prog, 'a_pos'), aInfo = gl.getAttribLocation(prog, 'a_info')
+    gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 24, 0)
+    gl.enableVertexAttribArray(aInfo); gl.vertexAttribPointer(aInfo, 4, gl.FLOAT, false, 24, 8)
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  }
+
+  let dpr = 1, W = 0, H = 0
+  function resize() {
+    dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr)
+    draw()
+  }
+
+  function draw() {
+    if (!gl || !prog || gl.isContextLost()) return
+    const k = Math.max(W / 1440, H / 900)              // same crop as object-fit: cover / xMidYMid slice
+    gl.viewport(0, 0, canvas.width, canvas.height)
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.uniform2f(loc.u_res, W, H)
+    gl.uniform3f(loc.u_fit, k, (W - 1440 * k) / 2, (H - 900 * k) / 2)
+    gl.uniform1f(loc.u_dpr, dpr)
+    gl.uniform1f(loc.u_frame, state.frame % 251)
+    gl.uniform1f(loc.u_shift, (state.t * state.speed) % (170 * 230)) // a multiple of both train spacings
+    gl.uniform2f(loc.u_on, state.mode !== 'sparkle' ? 1 : 0, state.mode !== 'pulse' ? 1 : 0)
+    gl.uniform1f(loc.u_spark, state.spark)
+    gl.drawArrays(gl.POINTS, 0, count)
+  }
+
+  let last = 0
+  function loop(now) {
+    if (now - last >= 1000 / FPS_CAP - 1) { last = now; state.frame++; state.t += 1 / FPS_CAP; draw() }
+    requestAnimationFrame(loop)
+  }
+
+  let data = null
+  async function start() {
+    if (!gl) return
+    data = await (await fetch('/dotmap-points.json')).json()
+    build(data); resize()
+    addEventListener('resize', resize)
+    if (reduce) { state.t = 4; draw(); note.textContent += ' Reduced motion is on, so this is a still frame.' }
+    else requestAnimationFrame(loop)
+  }
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
+  canvas.addEventListener('webglcontextrestored', () => { if (data) { build(data); draw() } }) // the loop keeps running
+  start().catch((err) => { note.textContent = 'The motion layer failed to start: ' + err.message })
+}
+</script>
+</body>
+</html>
