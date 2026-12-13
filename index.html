@@ -17,8 +17,9 @@
        Everything sits in .dotmap-box, one 1440x900 box sized in CSS (it covers
        the screen on desktop; on a portrait phone it shrinks so the whole region
        fits the width). The images and the overlay fill that box exactly, so the
-       gold dots stay on their cities. The canvas reads the box's position
-       (dotmap-motion.js). Markers are fixed for now. -->
+       gold dots stay on their cities. This SVG box is the fallback: dotmap-motion.js
+       draws the same map in shallow 3D with WebGL on the canvas, then adds .gl3d
+       here, which hides the box. No WebGL: the box stays. Markers are fixed for now. -->
   <div class="dotmap" aria-hidden="true">
     <div class="dotmap-box">
       <!-- the same dim dots, continued past the box's edges (phones show more than the box) -->
@@ -50,7 +51,7 @@
       <circle cx="704" cy="634" r="5" fill="#f6f3ee"/>
       </svg>
     </div>
-    <!-- pulses of light along the rail lines (dotmap-motion.js); removed if WebGL is missing -->
+    <!-- the map in 3D, with pulses along the rail lines (dotmap-motion.js); removed if WebGL is missing -->
     <canvas id="dotmap-motion"></canvas>
   </div>
 
@@ -133,7 +134,7 @@
 
   <script type="module">
     import { startDotmapMotion } from './dotmap-motion.js'
-    startDotmapMotion(document.getElementById('dotmap-motion'), document.querySelector('.dotmap-box'))
+    startDotmapMotion(document.getElementById('dotmap-motion'), document.querySelector('.dotmap'))
     import { logEvent, deviceId, sessionId } from './events.js'
     import { formatToolCall } from './tool-labels.js'
     import { loadHomeStation, saveHomeStation, stationFromSearchRow } from './home-station.js'

@@ -1,0 +1,49 @@
+// The 3D dot map's camera (dotmap-motion.js). Only the pure parts: the WebGL drawing
+// itself needs a browser and is checked by eye (depth-lab.html).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { SETTINGS, visibleWidth, camera, viewMatrix, project } from '../dotmap-motion.js'
+
+const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
+
+test('the settings are the ones picked in the depth lab', () => {
+  assert.deepEqual(SETTINGS, { depth: 0.08, tiltDeg: 18, motion: 0.4 })
+})
+
+test('visibleWidth follows the CSS box: cover on desktop, 940 map units on portrait', () => {
+  assert.equal(visibleWidth(1440, 900), 1440)     // exactly the 1440x900 box
+  assert.equal(visibleWidth(1920, 900), 1440)     // wider: the box grows with the width
+  close(visibleWidth(1440, 1000), 1296)           // taller: the box covers the height (1.6 x 1000 wide)
+  assert.equal(visibleWidth(390, 844), 940)       // phone: the whole region fits the width
+})
+
+test('looking straight down, the map fills the width as the CSS box does', () => {
+  const m = viewMatrix(camera({ W: 1440, H: 900, tiltDeg: 0, motion: 0 }))
+  const [cx, cy] = project(m, 720, 460, 20)        // the camera's target
+  close(cx, 0); close(cy, 0)
+  const [left] = project(m, 0, 460, 20), [right] = project(m, 1440, 460, 20)
+  close(left, -1 / 1.05, 1e-3); close(right, 1 / 1.05, 1e-3)   // 5% margin from the 1.05 factor
+})
+
+test('with the tilt, north stays up and the stations stay on screen', () => {
+  for (const [W, H] of [[1440, 900], [390, 844], [1920, 1080]]) {
+    const m = viewMatrix(camera({ W, H, ...SETTINGS }))
+    const [, north] = project(m, 720, 100, 20), [, south] = project(m, 720, 800, 20)
+    assert.ok(north > south, `north above south at ${W}x${H}`)
+    for (const [x, y] of [[704, 634], [628, 701], [894, 496], [510, 789]]) {
+      const [sx, sy] = project(m, x, y, 30)
+      assert.ok(Math.abs(sx) < 1 && Math.abs(sy) < 1, `station ${x},${y} on screen at ${W}x${H}`)
+    }
+  }
+})
+
+test('motion 0 freezes the camera whatever the pointer does', () => {
+  const a = camera({ W: 1440, H: 900, tiltDeg: 18, motion: 0, px: 1, py: 1, drift: 0.1 })
+  const b = camera({ W: 1440, H: 900, tiltDeg: 18, motion: 0 })
+  assert.deepEqual(a.eye, b.eye)
+})
+
+test('looking straight down still has a valid view (no NaN from the up vector)', () => {
+  const m = viewMatrix(camera({ W: 390, H: 844, tiltDeg: 0, motion: 0 }))
+  assert.ok(m.every(Number.isFinite))
+})
