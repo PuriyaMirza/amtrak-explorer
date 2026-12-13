@@ -12,9 +12,9 @@ architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse sp
 
 - **Browse phase: done.** All nine PRD §7.1 v2 steps are merged to `main` and live on Vercel
   (behind SSO). `npm test`: **437 pass**.
-- **Write-up #1 (roadmap D): paused** after section 2, at Puriya's request. Draft PR **#38** is
-  open (draft, don't merge): `docs/writeup-1-evals.md` + the "3 of 3" fact-check fix in
-  `CLAUDE.md` / this file. Development branch: `claude/modest-planck-6oloc0`.
+- **Write-up #1 (roadmap D): paused** after section 2, at Puriya's request. The draft is on `main`
+  in `docs/writeup-1-evals.md` (merged with PR #38, along with the "3 of 3" fact-check fix).
+  Continue it on a new branch and PR.
 - **Prompt still v6**, eval 42/42 (2026-10-30). Nothing since touched the AI path.
 
 | PR | What shipped (browse phase, 2026-12-12/13) |
