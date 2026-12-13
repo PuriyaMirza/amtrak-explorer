@@ -19,6 +19,8 @@
        or the gold dots drift off their cities. Markers are fixed for now.
        The canvas uses the same crop in code (dotmap-motion.js). -->
   <div class="dotmap" aria-hidden="true">
+    <!-- dim dots filling the rest of the screen (scripts/dotmap/background.mjs) -->
+    <img src="/dots-bg.svg" alt="">
     <img src="/dots-full.svg" alt="">
     <!-- pulses of light along the rail lines (dotmap-motion.js); removed if WebGL is missing -->
     <canvas id="dotmap-motion"></canvas>
