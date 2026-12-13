@@ -66,7 +66,7 @@ build; the write-up proves you can think about quality and measurement.
 2. The baseline: 27/40 before any fix, with schedule questions at 0/13. Why measure first (D1).
 3. The method: 40 → 42 hand-written cases in 4 categories, deterministic scoring with no LLM
    judge (D9), a named failure taxonomy, prompt version recorded on every run.
-4. The twist: **three of the four recorded failures were the scorer, not the model.**
+4. The twist: **every failure after the baseline (3 of 3) was the scorer, not the model.**
    The Cardinal case as the centrepiece (below).
 5. What the eval can't see, and what covers it: rendered page (`render-answer.test.js`),
    coherent summaries (the accepted headline issue).
@@ -76,8 +76,8 @@ build; the write-up proves you can think about quality and measurement.
 
 **Raw material** (every number below is in the repo; re-check before quoting):
 - **The run log tells two stories.** The aggregate (27 → 42/42) says "the prompt got better".
-  The scorer story says "I understand measurement": tell it as "the evaluator was wrong three
-  times out of four", not just "27 → 42".
+  The scorer story says "I understand measurement": tell it as "every failure after the baseline
+  (3 of 3) was the evaluator", not just "27 → 42".
 - **The strongest single case: `cardinal-no-boarding-was-nyc`, three outcomes on one
   question.** v1 said "Yes" to a trip you physically cannot board (ungrounded, sounded right).
   v5 said no, named the boarding restriction, and offered alternatives. Then the *scorer*
