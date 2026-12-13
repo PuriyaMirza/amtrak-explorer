@@ -51,6 +51,10 @@ export function tripCardModel(dest, { outDate, returnDate, longestMinutes }) {
   return {
     stopId: station.stop_id,
     name: station.name,
+    // "Philadelphia, PA" (B8). No state (no station_regions row): the name
+    // alone, and the card shows the stop_id beside it instead.
+    title: station.state ? `${station.name}, ${station.state}` : station.name,
+    showStopId: !station.state,
     pill: best.out.route,
     out: legModel('OUT', outDate, best.out),
     back: legModel('BACK', returnDate, best.back),
@@ -131,10 +135,10 @@ export function renderTripCard(doc, m, { loadPairs, onOpen = () => {} }) {
   card.dataset.stop = m.stopId
 
   const head = el('div', 'trip-head')
-  const title = el('h3', 'trip-name', m.name)
-  // The stop id sits beside the name: "New Haven" is two stations (NHV, STS),
-  // and "Newark Amtrak" is Delaware, not New Jersey (until B8 adds the state).
-  title.append(' ', el('span', 'meta', m.stopId))
+  const title = el('h3', 'trip-name', m.title)
+  // The state tells same-named stations apart (B8: "Newark Amtrak, DE"; the two
+  // New Havens have their own names). Without a state, the stop id does it.
+  if (m.showStopId) title.append(' ', el('span', 'meta', m.stopId))
   const tags = el('div', 'trip-tags')
   tags.append(el('span', 'pill pill--soft', m.pill))
   if (m.fastest) tags.append(el('span', 'pill pill--accent', m.fastest))

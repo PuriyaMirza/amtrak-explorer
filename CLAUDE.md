@@ -96,7 +96,7 @@ finder.js           the Weekend finder card (04, B5): 14-day leave-date strip (d
                     ring), trip-length chips + 3+ stepper → back date; one debounced GET /api/weekend,
                     a one-line result, a 'finder' event. Pure helpers tested in test/finder.test.js;
                     all text via textContent. No "N timetables" count (every day differs; PRD B5)
-trip-cards.js       trip option cards (B1): tripCardModel/pairRowModel (pure, tested) + renderTripCard
+trip-cards.js       trip option cards (B1; title "Philadelphia, PA" since B8, stop_id only without a state): tripCardModel/pairRowModel (pure, tested) + renderTripCard
                     (textContent only). OUT/BACK rows, +1 day pill, "Time in X" from the server's
                     minutesAtDestination (never recomputed), bar vs the longest stay, 5 cards then
                     "Show more" (featuredOrder: first 5 = 2 at 1–2 h, 2 at 2–3 h, 1 at 3–5 h), "More times (N)"
@@ -513,8 +513,9 @@ blocked on having enough data to say anything honest.
 - [ ] **Next phase: browse screen growth.** Specced 2026-12-12 as **PRD §7.1 v2** (every card
       of the Stamp blues Figma sheet, built against the data we actually have). Started before
       write-up D. Done so far: **Map** (card 03), **B3** destination header, **B0** Chip + Pill, **B4** Weekend finder engine
-      (`/api/weekend`, all destinations at once), **B5** travel window (card 04), **B1** trip cards, **B6** filters + empty state. Next, one PR each: B8 regions → B2 overnight
-      timeline → B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
+      (`/api/weekend`, all destinations at once), **B5** travel window (card 04), **B1** trip cards, **B6** filters + empty state, **B8** regions
+      (`station_regions` in Neon, "Name, ST" header + cards, Northeast Corridor pill, region chips).
+      Next, one PR each: B2 overnight timeline → B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
       **regions yes** (hand-curated `station_regions` table, + West), **holiday ring yes**
       (computed US federal holidays, "schedule may differ"), **freshness = load date only**
       (`feed_info` row, no refresh pipeline), **no sleeper pill**. Still no AI in the browse

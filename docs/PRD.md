@@ -373,7 +373,10 @@ As v1, minus the sleeper pill:
   filter applied, so the number says what tapping it would show. Multi-select = ANY of the chosen
   regions. URL/API `region=ne,nec` (keys in `REGION_FILTERS`, strict on both sides). Each finder
   destination now carries `state` + `regions`; `regionMap` (stations.js) is one extra query per
-  search, run alongside the two train queries. Empty state can suggest "Any region". B3 shows the eyebrow
+  search, run alongside the two train queries. Empty state can suggest "Any region".
+- **Trip cards** (Puriya, 2026-12-13): title "Philadelphia, PA" (stop_id only without a state); the
+  pill stays the **route**, not the region (dropped from the plan: the route is what you ride, and
+  the region is already a filter). B3 shows the eyebrow
   "<REGION> · <STATE>" (Northeast Corridor not used as the eyebrow).
 - Acceptance: every train station in `listStations` has a row (test against a fixture + a live count
   check in the PR); NYP is Mid-Atlantic + Northeast Corridor.

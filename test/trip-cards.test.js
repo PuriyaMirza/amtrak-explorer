@@ -114,3 +114,11 @@ test('featuredOrder: a short band is topped up from the rest, nothing lost or re
   assert.equal(got.length, 4)
   assert.deepEqual(order([]), [])
 })
+
+test('B8: title is "Name, ST" with no stop id; without a state, the stop id stays', () => {
+  const withState = tripCardModel({ ...PHL, station: { ...PHL.station, state: 'PA', regions: ['Mid-Atlantic'] } }, { ...dates, longestMinutes: 6378 })
+  assert.deepEqual([withState.title, withState.showStopId, withState.stayLabel], ['Philadelphia, PA', false, 'Time in Philadelphia'])
+  const without = tripCardModel(PHL, { ...dates, longestMinutes: 6378 })
+  assert.deepEqual([without.title, without.showStopId], ['Philadelphia', true])
+  assert.equal(withState.pill, PHL.best.out.route, 'the route pill is unchanged')
+})
