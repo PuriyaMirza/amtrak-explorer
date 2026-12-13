@@ -8,6 +8,14 @@ Written 2026-10-30, right after prompt v6 merged (PR #22, eval 42/42). Read this
 B4 (finder engine, `/api/weekend`), B5 (travel window, card 04) B1 (trip cards) and B6 (filters + empty
 state), B8 (regions), B2 (overnight leg timeline) and B9 (data freshness + B3 extras) are done: **the browse phase is complete** (2026-12-13). The next session is the write-up below.
 
+**Write-up paused 2026-12-13 (Puriya's call).** State: draft in `docs/writeup-1-evals.md`, on draft
+PR #38. Decided: repo draft (publish to the site later), ~800–1,200 words + one table, screenshots
+instead of links. Outline agreed (5 sections). **Section 2 done** (from Puriya's answer, numbers
+checked). **Resume with interview question 2 (section 3):** why rule-based scoring instead of an
+AI judge, and what it costs. Note: the PRD credits D9 (no LLM judge) to Claude, so ask whether it
+was his call or one he agrees with. Fact-check already done: the claim is "every failure after the
+baseline (3 of 3) was the scorer", not "3 of 4".
+
 **Write-up #1 (roadmap D): the eval methodology.** It is Puriya's to write
 (PRD D12). See "Next session" below for what Claude does and doesn't do.
 
