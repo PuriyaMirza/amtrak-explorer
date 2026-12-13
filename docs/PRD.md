@@ -319,14 +319,25 @@ would be 100+ queries from NYP.
 - Acceptance: as v1 (same trains and hours as `planWeekend`; overnight `+1 day`; `<img onerror>` stop name renders as text).
 
 #### B2: Overnight leg timeline (sheet 05)
-As v1, minus the sleeper pill:
-- `tripStops(sql, { tripId, serviceDate, from, to })` in `schedule.js` → `[{ stopId, name, time, dayOffset, timezone }]`;
-  `findDirectTrains` / `findDirectTrainsFrom` expose `tripId` + `serviceDate` (additive; check the eval scorer ignores it).
-- Opens from a B1 leg. Full rows for origin and destination, smaller rows between; >8 intermediate
-  stops collapse to "N more stops". `+N day` pill on the first stop past midnight; duration pill.
-- Next-day arrival in a B1 card: "Arrives next day. Time in <city> is <hoursAtDestination>."
-- Acceptance: Lake Shore Limited NYP → CHI fixture (order, `+1 day`, Eastern note); train 66 fixture
-  (offsets from the physical departure day).
+**Built 2026-12-13** (as v1, minus the sleeper pill). What shipped, and where it differs from the plan:
+- `tripStops(sql, { tripId, from, to })` in `schedule.js` → `{ ok, train, route, stops, durationMinutes, duration,
+  otherTimezones }`, stops `[{ stopId, name, time, dayOffset, timezone, waitMinutes? }]`. No `serviceDate`
+  argument: offsets are counted from the physical boarding day (board seconds floored to whole days), which
+  is all the timeline needs. Each stop shows its departure, the last its arrival. `waitMinutes` on a middle
+  stop the train sits at for 15+ min (real train 66 waits ~3 h at Philadelphia; 10 min flagged too many).
+- The trip id goes only on the **finder's** legs (`findDirectTrainsAll` → `pairOf` in `weekend.js`).
+  `findDirectTrains` / `planWeekend` (the ask tools) are unchanged, so nothing new reaches the model or the
+  eval scorer (tested). A train number has several trip ids (one per calendar window), so the id is needed.
+- `GET /api/trip?trip=&from=&to=`: trip digits only (trips.trip_id is a bigint), stop ids shape-checked,
+  404 when the train doesn't run from → to, edge-cached a day. No AI in the path.
+- Opens from a "Stops" button under each OUT/BACK row of a B1 card (loaded on first open, `onOpen('stops')`).
+  Full rows for the two ends, smaller rows between; more than 8 middle stops fold behind "Show N stops".
+  `+N day` pill on the first stop past each midnight **and always on the last stop** (so it survives the
+  fold). Summary line "Train 49 · 18 stops · 19h 32m" (the duration pill); "All times Eastern (ET),
+  including Chicago Union Station." for stops in other zones.
+- Next-day arrival in a B1 card: already shipped in B1.
+- Acceptance (test/trip.test.js): train 66 WAS → BOS (PHL 3:25 AM +1 day, 3 h stop) and NYP → BOS (5:44 AM,
+  no +1: physical day); Lake Shore 49 NYP → CHI (order, +1 day, Chicago named in the Eastern note).
 
 #### B8: Regions (sheets 02, 07)
 - Table `station_regions(stop_id text primary key references stops, state text not null, region text not null)`,

@@ -78,7 +78,9 @@ schedule.js         findDirectTrains(sql, {from, to, date|weekday, departAfter,
                     Also resolveStation() (ids, aliases, ambiguity), todayInNewYork(),
                     legsToTrains() (the per-date rules, shared) and findDirectTrainsAll(sql,
                     {stopId, date, direction}): ONE query for trains from/to a station to/from
-                    every other station (trains only; calendar narrowed in SQL), for the finder
+                    every other station (trains only; calendar narrowed in SQL), for the finder; its
+                    trains carry tripId. tripStops(sql, {tripId, from, to}): one leg's stops for the
+                    B2 timeline (dayOffset from the boarding day, waitMinutes for 15+ min stops)
 weekend.js          planWeekend(sql, {from, to, outDate|outDay, returnDate|returnDay,
                     departAfter, returnDepartAfter, minHoursAtDestination, limit}) —
                     round trips: pairs outbound + return trains (built on
@@ -100,7 +102,9 @@ trip-cards.js       trip option cards (B1; title "Philadelphia, PA" since B8, st
                     (textContent only). OUT/BACK rows, +1 day pill, "Time in X" from the server's
                     minutesAtDestination (never recomputed), bar vs the longest stay, 5 cards then
                     "Show more" (featuredOrder: first 5 = 2 at 1–2 h, 2 at 2–3 h, 1 at 3–5 h), "More times (N)"
-                    loaded on demand via /api/weekend?to=, "Check fares on Amtrak.com". No fares shown
+                    loaded on demand via /api/weekend?to=, "Check fares on Amtrak.com". No fares shown.
+                    B2: a "Stops" button under each leg → timelineModel (pure, tested) from /api/trip;
+                    >8 middle stops fold, +N day pill past midnight and on the last stop
 filters.js          B6 smart filters: Skip Acela / No overnight chips, depart-after/back-before (two
                     native range thumbs, 15-min steps), min hours, max one-way; "N of M match" + Reset;
                     state in the page URL (filtersFromQuery: strict shapes only). Empty state ("0 trips")
@@ -151,6 +155,8 @@ api/weekend.js      GET  /api/weekend?out=&back=[&from=&skipAcela=&noOvernight=&
                     &backBefore=&minHours=&maxOneWay=&to=] → planWeekendAll (to = one destination
                     with all its pairs, B1 "More times"). Every param shape-checked
                     (400), from via resolveHomeStation. Edge-cached an hour. No AI in the path
+api/trip.js         GET  /api/trip?trip=&from=&to= → tripStops (B2). trip digits only, stop ids
+                    shape-checked, 404 if the train doesn't run from → to. Edge-cached a day. No AI
 api/stations.js     GET  /api/stations → listStations (no input; edge-cached a day)
 api/log.js          POST /api/log         → type gate → insertEvent (browser rows only)
 api/ask.js          POST /api/ask         → thin handler (validation, 500-char cap,
@@ -514,8 +520,8 @@ blocked on having enough data to say anything honest.
       of the Stamp blues Figma sheet, built against the data we actually have). Started before
       write-up D. Done so far: **Map** (card 03), **B3** destination header, **B0** Chip + Pill, **B4** Weekend finder engine
       (`/api/weekend`, all destinations at once), **B5** travel window (card 04), **B1** trip cards, **B6** filters + empty state, **B8** regions
-      (`station_regions` in Neon, "Name, ST" header + cards, Northeast Corridor pill, region chips).
-      Next, one PR each: B2 overnight timeline → B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
+      (`station_regions` in Neon, "Name, ST" header + cards, Northeast Corridor pill, region chips), **B2** leg
+      timeline (`/api/trip`, "Stops" under each card leg). Next and last: B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
       **regions yes** (hand-curated `station_regions` table, + West), **holiday ring yes**
       (computed US federal holidays, "schedule may differ"), **freshness = load date only**
       (`feed_info` row, no refresh pipeline), **no sleeper pill**. Still no AI in the browse

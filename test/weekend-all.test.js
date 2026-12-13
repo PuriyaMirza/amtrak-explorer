@@ -382,3 +382,24 @@ test('B8 API: ?region= checked strictly, passed as keys', async () => {
     assert.ok(parseFinderQuery({ out: FRI, back: SUN, region }).errors.length > 0, region)
   }
 })
+
+test('B2: finder pairs carry the trip id when the rows have one; the ask tool never does', async () => {
+  const withIds = Object.fromEntries(
+    Object.entries(FAN_OUT).map(([k, rows]) => [k, rows.map((r, i) => ({ ...r, trip_id: 1000 + i }))]),
+  )
+  const sql = fakeSql({ stops: STOPS, fanOut: withIds })
+  const r = await planWeekendAll(sql, { from: 'NYP', outDate: FRI, returnDate: SUN, filters: {} })
+  const phl = r.destinations.find((d) => d.station.stop_id === 'PHL')
+  assert.match(phl.best.out.tripId, /^\d+$/)
+  assert.match(phl.best.back.tripId, /^\d+$/)
+  assert.notEqual(phl.best.out.tripId, phl.best.back.tripId)
+
+  // Rows without trip_id (the fixtures above): no tripId key at all.
+  const { r: plain } = await finder({})
+  assert.equal('tripId' in plain.destinations[0].best.out, false)
+
+  // planWeekend (the plan_weekend tool) is unchanged: no tripId reaches the model.
+  const one = await planWeekend(fakeSql({ stops: STOPS, legs: { 'NYP>PHL': NYP_PHL, 'PHL>NYP': PHL_NYP } }),
+    { from: 'NYP', to: 'PHL', outDate: FRI, returnDate: SUN, today: '2026-09-01' })
+  assert.equal(JSON.stringify(one).includes('tripId'), false)
+})

@@ -314,6 +314,36 @@ code { background: var(--surface-3); padding: 1px 5px; border-radius: 4px; font-
 .trip-pair-legs { display: grid; flex: 1 1 220px; }
 .finder-notes { margin: 14px 0 0; padding-left: 18px; font-size: 12px; opacity: 0.75; }
 
+/* ---- Leg timeline (trip cards, PRD §7.1 B2) ---- */
+.trip-stops-button, .timeline-unfold {
+  min-height: 44px; margin-top: 6px; padding: 0 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  color: var(--surface-2); background: transparent; border: 1px solid var(--sky-line); border-radius: 999px;
+}
+.trip-stops-button::after { content: ' ▾'; }
+.trip-stops-button[aria-expanded="true"]::after { content: ' ▴'; }
+.trip-stops-button:focus-visible, .timeline-unfold:focus-visible { outline: 2px solid var(--surface-1); outline-offset: 2px; }
+.trip-stops[hidden], .timeline-stop[hidden] { display: none; }
+.trip-stops { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: rgba(166, 220, 217, 0.18); }
+.timeline-summary { margin: 0 0 8px; font-size: 13px; font-weight: 700; }
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline-stop { position: relative; display: grid; grid-template-columns: 72px 1fr; gap: 10px; padding: 4px 0 4px 18px; border-bottom: none; font-size: 13px; line-height: 1.35; }
+.timeline-stop::before { /* the line */
+  content: ''; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--sky-line);
+}
+.timeline-stop:first-child::before { top: 0.85em; }
+.timeline-stop:last-child::before { bottom: auto; height: 0.85em; }
+.timeline-stop::after { /* the dot */
+  content: ''; position: absolute; left: 2px; top: calc(4px + 0.675em); width: 8px; height: 8px; margin-top: -4px;
+  border-radius: 50%; background: var(--surface-4); border: 1px solid var(--surface-2);
+}
+.timeline-stop--end { font-size: 15px; font-weight: 700; grid-template-columns: 72px 1fr; }
+.timeline-stop--end::after { left: 0; width: 12px; height: 12px; margin-top: -6px; background: var(--surface-2); }
+.timeline-stop--fold { grid-template-columns: 1fr; }
+.timeline-stop--fold::after { display: none; }
+.timeline-time { white-space: nowrap; }
+.timeline-name .pill { font-size: 10px; font-weight: 700; vertical-align: middle; }
+.timeline-name .meta { font-size: 11px; font-weight: 600; opacity: 0.75; }
+
 /* ---- Smart filters + empty state (finder, PRD §7.1 B6) ---- */
 .filters { margin-top: 6px; }
 .slider { margin-top: 16px; }
