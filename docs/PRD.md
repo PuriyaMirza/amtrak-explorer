@@ -335,20 +335,48 @@ As v1, minus the sleeper pill:
   boundary file, writes the seed, and lists anything it couldn't place for hand review. Puriya
   reviews the seed diff before it is applied. A table rather than a JS file, so regions can be joined
   in SQL (the learning goal).
-- Proposed regions (Puriya to confirm in the B8 PR):
+- Regions (**signed off by Puriya 2026-12-13**, with one change: Yonkers, New Rochelle and
+  Croton-Harmon are Upstate NY; only NYP is Mid-Atlantic):
 
   | Region | States |
   |---|---|
-  | Northeast Corridor | **Derived, not stored:** any station served by Acela or Northeast Regional |
+  | Northeast Corridor | **Not stored; a second label.** Washington–Boston main line only (Puriya, 2026-12-13): the 29 stations `NEC_STATIONS` in `regions.js`. "Served by Acela/Northeast Regional" alone would add 17 Virginia stations (Roanoke, Norfolk) and the Hartford–Springfield branch (7) |
   | New England | ME, NH, VT, MA, RI, CT |
-  | Upstate NY | NY, except the NYC-area stations below |
-  | Mid-Atlantic | NJ, PA, DE, MD, DC + NYP, Yonkers, New Rochelle, Croton-Harmon |
+  | Upstate NY | NY, except NYP |
+  | Mid-Atlantic | NJ, PA, DE, MD, DC + NYP |
   | South | VA, WV, NC, SC, GA, FL, AL, MS, LA, TN, KY, AR, TX, OK |
   | Midwest | OH, MI, IN, IL, WI, MN, IA, MO, KS, NE, ND, SD |
   | West (new) | MT, ID, WY, CO, NM, AZ, UT, NV, CA, OR, WA |
   | Canada | stations outside the US |
 
-- `listStations` and `destinationSummary` return `state` and `regions[]`. B3 shows the eyebrow
+- **Seed built 2026-12-13** (`regions.js` = the map + point-in-polygon, `scripts/build-regions.js`):
+  boundaries from the `us-atlas` npm package (US Census, 1:10m; census.gov isn't reachable from the
+  build sandbox). 525 stations: Mid-Atlantic 48, Upstate NY 25, New England 56, South 141,
+  Midwest 120, West 126, Canada 9. A hand list (`HAND`) wins over the outline: the 9 Canadian
+  stations by province (QC/ON/BC; NFS Niagara Falls ON sits 0.3 km from the New York outline), plus
+  BLF Bellows Falls → VT and TXA Texarkana → AR (Amtrak's listing), both found by the script's
+  "within 3 km of another state" report; the other 38 border stations were checked by hand and are
+  right. CBN "Canadian Border" is a border stop on the NY side → Upstate NY.
+- **Applied to Neon 2026-12-13** (one transaction; MD5 of all 525 rows matches the seed file; 0 train
+  stations without a row).
+- `listStations` and `destinationSummary` return `state` and `regions[]` (built 2026-12-13: `regions`
+  = own region, then 'Northeast Corridor' if on the main line; `listStations` left-joins so a missing
+  row never hides a pin; `destinationSummary` looks the region up via `regionOf` in `stations.js` and
+  still returns its numbers if that lookup fails).
+- **B3 header built 2026-12-13, Puriya's layout** (not the eyebrow above): the name becomes
+  "Philadelphia, PA", with a highlight pill "Northeast Corridor" on the 29 main-line stations; the
+  region name itself is not shown there, and the stop_id line is dropped (kept only if a station has
+  no state). The eyebrow stays "FROM … · date · TIMES ET". The two feed "New Haven" stations (both
+  CT) got display names, New Haven Union Station (NHV) and New Haven State Street (STS).
+- **Region chips built 2026-12-13** (finder filters, first row): one chip per region that has any
+  round trip from home on those dates, with a count ("New England (48)") computed with every OTHER
+  filter applied, so the number says what tapping it would show. Multi-select = ANY of the chosen
+  regions. URL/API `region=ne,nec` (keys in `REGION_FILTERS`, strict on both sides). Each finder
+  destination now carries `state` + `regions`; `regionMap` (stations.js) is one extra query per
+  search, run alongside the two train queries. Empty state can suggest "Any region".
+- **Trip cards** (Puriya, 2026-12-13): title "Philadelphia, PA" (stop_id only without a state); the
+  pill stays the **route**, not the region (dropped from the plan: the route is what you ride, and
+  the region is already a filter). B3 shows the eyebrow
   "<REGION> · <STATE>" (Northeast Corridor not used as the eyebrow).
 - Acceptance: every train station in `listStations` has a row (test against a fixture + a live count
   check in the PR); NYP is Mid-Atlantic + Northeast Corridor.

@@ -309,6 +309,7 @@ export function mountFinder(root, {
       if (mine !== requestId) return // a newer search started meanwhile
       summary.textContent = summaryText(result)
       matchText.textContent = matchLine(result)
+      filters.setRegionCounts(result.regionCounts ?? [])
       showEmpty(result)
       showCards(result, params)
       onSearch({ ...params, nights: state.nights }, result)

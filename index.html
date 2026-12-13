@@ -268,8 +268,14 @@
       const title =
         '<div class="dest-title">' +
         `<p class="dest-eyebrow">FROM ${escapeHtml(d.from.name).toUpperCase()} · ${day.toUpperCase()} · TIMES ET</p>` +
-        `<h3 class="dest-name">${escapeHtml(d.to.name)}</h3>` +
-        `<p class="dest-id">${escapeHtml(d.to.stop_id)}</p>` +
+        '<div class="dest-name-row">' +
+        `<h3 class="dest-name">${escapeHtml(d.to.name)}${d.to.state ? `, ${escapeHtml(d.to.state)}` : ''}</h3>` +
+        ((d.to.regions ?? []).includes('Northeast Corridor')
+          ? '<span class="pill pill--highlight">Northeast Corridor</span>' : '') +
+        '</div>' +
+        // No state (no station_regions row): fall back to the stop_id, so two
+        // stations with the same name can still be told apart.
+        (d.to.state ? '' : `<p class="dest-id">${escapeHtml(d.to.stop_id)}</p>`) +
         '</div>'
       const close = '<button type="button" class="dest-close" data-action="close-destination">Close</button>'
       if (d.outsideFeed) {

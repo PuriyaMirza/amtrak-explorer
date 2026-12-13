@@ -1,4 +1,5 @@
 import { neon } from '@neondatabase/serverless'
+import { REGION_KEYS } from '../regions.js'
 import { planWeekendAll } from '../weekend.js'
 import { resolveHomeStation } from '../ask-core.js'
 
@@ -53,6 +54,14 @@ export function parseFinderQuery(query = {}) {
     const h = Number(maxOneWay)
     if (!/^\d{1,2}$/.test(maxOneWay) || h < 1 || h > 10) errors.push('"maxOneWay" must be a whole number of hours from 1 to 10')
     else filters.maxOneWayMinutes = h * 60
+  }
+  // `region` (B8): comma-separated REGION_FILTERS keys, e.g. "ne,nec".
+  const region = one('region')
+  if (region !== undefined) {
+    const keys = region.split(',')
+    if (!/^[a-z]{2,5}(,[a-z]{2,5}){0,7}$/.test(region) || keys.some((k) => !REGION_KEYS.includes(k))) {
+      errors.push('"region" must be region keys like "ne,nec"')
+    } else filters.regions = keys
   }
   // `to` (B1 "More times"): one destination with all its pairs. Shape-checked
   // here; planWeekendAll only compares it with our own stop ids.

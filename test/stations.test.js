@@ -1,7 +1,7 @@
 // stations.js + api/stations.js: the station list behind the map.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { listStations } from '../stations.js'
+import { listStations, regionOf } from '../stations.js'
 import { createHandler } from '../api/stations.js'
 import { mockRes } from './helpers.js'
 
@@ -19,8 +19,9 @@ function fakeSql(rows, { fail } = {}) {
 }
 
 const ROWS = [
-  { stop_id: 'NYP', stop_name: 'Ny Moynihan Train Hall At Penn Station', stop_lat: '40.750638', stop_lon: '-73.993899' },
-  { stop_id: 'PHL', stop_name: 'Philadelphia 30th Street', stop_lat: '39.955615', stop_lon: '-75.181840' },
+  { stop_id: 'NYP', stop_name: 'Ny Moynihan Train Hall At Penn Station', stop_lat: '40.750638', stop_lon: '-73.993899', state: 'NY', region: 'Mid-Atlantic' },
+  { stop_id: 'PHL', stop_name: 'Philadelphia 30th Street', stop_lat: '39.955615', stop_lon: '-75.181840', state: 'PA', region: 'Mid-Atlantic' },
+  { stop_id: 'ALB', stop_name: 'Albany-Rensselaer', stop_lat: '42.641', stop_lon: '-73.741', state: null, region: null },
   { stop_id: 'BAD1', stop_name: 'Broken Coordinates', stop_lat: 'n/a', stop_lon: '-75.0' },
   { stop_id: 'BAD2', stop_name: 'Null Island Station', stop_lat: '0', stop_lon: '0' },
   { stop_id: 'BAD3', stop_name: 'Out Of Range Station', stop_lat: '120', stop_lon: '-75.0' },
@@ -29,8 +30,10 @@ const ROWS = [
 test('listStations: our display names, numeric coordinates, bad positions dropped', async () => {
   const stations = await listStations(fakeSql(ROWS))
   assert.deepEqual(stations, [
-    { id: 'NYP', name: 'New York Penn Station', lat: 40.750638, lon: -73.993899 },
-    { id: 'PHL', name: 'Philadelphia 30th Street', lat: 39.955615, lon: -75.18184 },
+    { id: 'NYP', name: 'New York Penn Station', lat: 40.750638, lon: -73.993899, state: 'NY', regions: ['Mid-Atlantic', 'Northeast Corridor'] },
+    { id: 'PHL', name: 'Philadelphia 30th Street', lat: 39.955615, lon: -75.18184, state: 'PA', regions: ['Mid-Atlantic', 'Northeast Corridor'] },
+    // no station_regions row: still a pin, just without a region
+    { id: 'ALB', name: 'Albany-Rensselaer', lat: 42.641, lon: -73.741, state: null, regions: [] },
   ])
 })
 
@@ -43,6 +46,15 @@ test('listStations: one fixed query, trains only, junk names filtered, no reques
   assert.match(text, /r\.route_type = 2/, 'trains only (no bus-only Thruway stops)')
   assert.match(text, /length\(s\.stop_name\) > 5/, 'drops truncated junk names')
   assert.match(text, /stop_lat is not null and s\.stop_lon is not null/)
+  assert.match(text, /left join station_regions sr on sr\.stop_id = s\.stop_id/, 'a missing region never hides a pin')
+})
+
+test('regionOf: one bound parameter; NEC label added; no row -> empty', async () => {
+  const sql = fakeSql([{ state: 'NY', region: 'Upstate NY' }])
+  assert.deepEqual(await regionOf(sql, 'NRO'), { state: 'NY', regions: ['Upstate NY', 'Northeast Corridor'] })
+  assert.deepEqual(sql.calls[0].values, ['NRO'])
+  assert.deepEqual(await regionOf(fakeSql([{ state: 'NY', region: 'Upstate NY' }]), 'ALB'), { state: 'NY', regions: ['Upstate NY'] })
+  assert.deepEqual(await regionOf(fakeSql([]), 'ZZZ'), { state: null, regions: [] })
 })
 
 test('endpoint: GET only', async () => {
@@ -55,7 +67,7 @@ test('endpoint: 200 with { stations } and an edge-cache header', async () => {
   const res = mockRes()
   await createHandler({ makeSql: () => fakeSql(ROWS) })({ method: 'GET', query: {} }, res)
   assert.equal(res.statusCode, 200)
-  assert.equal(res.body.stations.length, 2)
+  assert.equal(res.body.stations.length, 3)
   assert.match(res.headers['cache-control'], /s-maxage=86400/)
 })
 

@@ -97,3 +97,27 @@ test('hostile names and routes are shown as text, never run', () => {
   assert.ok(!out.includes('<img'), 'raw <img> reached the HTML')
   assert.ok(!out.includes('"><b>'), 'a quote broke out')
 })
+
+// ---- B8: "Name, ST" and the Northeast Corridor pill ----
+
+test('B8: "Philadelphia, PA" + Northeast Corridor pill, no stop_id line', () => {
+  const out = destinationHtml({ ...BASE, to: { stop_id: 'PHL', name: 'Philadelphia', state: 'PA', regions: ['Mid-Atlantic', 'Northeast Corridor'] } })
+  assert.match(out, /<h3 class="dest-name">Philadelphia, PA<\/h3><span class="pill pill--highlight">Northeast Corridor<\/span>/)
+  assert.doesNotMatch(out, /dest-id/)
+  assert.doesNotMatch(out, /Mid-Atlantic/, 'the region name itself is not shown in the header')
+})
+
+test('B8: off the corridor -> no pill; Canada shows the province', () => {
+  const hfd = destinationHtml({ ...BASE, to: { stop_id: 'HFD', name: 'Hartford Amtrak Station', state: 'CT', regions: ['New England'] } })
+  assert.match(hfd, /Hartford Amtrak Station, CT<\/h3><\/div>/)
+  assert.doesNotMatch(hfd, /Northeast Corridor/)
+  const two = destinationHtml({ ...BASE, to: { stop_id: 'TWO', name: 'Toronto', state: 'ON', regions: ['Canada'] } })
+  assert.match(two, /Toronto, ON<\/h3>/)
+})
+
+test('B8: no state -> the stop_id line stays; hostile state text is escaped', () => {
+  const none = destinationHtml({ ...BASE, to: { stop_id: 'BOS', name: 'Boston South Station', state: null, regions: [] } })
+  assert.match(none, /<h3 class="dest-name">Boston South Station<\/h3><\/div><p class="dest-id">BOS<\/p>/)
+  const hostile = destinationHtml({ ...BASE, to: { stop_id: 'X', name: 'X', state: ATTACK, regions: [ATTACK] } })
+  assert.doesNotMatch(hostile, /<img/)
+})

@@ -96,7 +96,7 @@ finder.js           the Weekend finder card (04, B5): 14-day leave-date strip (d
                     ring), trip-length chips + 3+ stepper → back date; one debounced GET /api/weekend,
                     a one-line result, a 'finder' event. Pure helpers tested in test/finder.test.js;
                     all text via textContent. No "N timetables" count (every day differs; PRD B5)
-trip-cards.js       trip option cards (B1): tripCardModel/pairRowModel (pure, tested) + renderTripCard
+trip-cards.js       trip option cards (B1; title "Philadelphia, PA" since B8, stop_id only without a state): tripCardModel/pairRowModel (pure, tested) + renderTripCard
                     (textContent only). OUT/BACK rows, +1 day pill, "Time in X" from the server's
                     minutesAtDestination (never recomputed), bar vs the longest stay, 5 cards then
                     "Show more" (featuredOrder: first 5 = 2 at 1–2 h, 2 at 2–3 h, 1 at 3–5 h), "More times (N)"
@@ -108,7 +108,13 @@ filters.js          B6 smart filters: Skip Acela / No overnight chips, depart-af
 holidays.js         usFederalHolidays(year) / holidayMap(start, end): computed US federal holidays with
                     observed dates (pure, tested). Holiday schedules are NOT in the feed; this only marks them
 stations.js         listStations(sql) — every TRAIN station (route_type 2) with lat/lon, junk
-                    names dropped, our display names. One fixed query, no request input
+                    names dropped, our display names, + state/regions (left join station_regions).
+                    One fixed query, no request input. regionOf(sql, stopId) for one station (B3)
+regions.js          B8 region map (signed off 2026-12-13; only NYP is Mid-Atlantic among NY stations),
+                    NEC_STATIONS (29, Washington–Boston main line, a second label), stationRegions(),
+                    plain-JS point-in-polygon. Pure; browser-safe
+scripts/            build-regions.js: one-off (dev only, us-atlas Census boundaries) that writes
+                    sql/002_station_regions.sql; hand list HAND for Canada + 2 border fixes
 map.js              the station map (card 03): MapLibre GL JS 6.13.0 (ES module, CDN, pinned)
                     + OpenFreeMap Positron tiles, no API key. Loaded lazily on scroll;
                     clustered pins, home pin highlighted. Each pin has an invisible 22 px
@@ -159,7 +165,8 @@ eval/RESULTS.md     run log, one row per eval run (header explains columns)
 test/               `npm test` (node:test, no network). `render-answer.test.js` lifts
                     renderAnswer out of index.html and pins the v5 line format — the evals
                     score answer text, not the page, so this is the only guard on the UI
-sql/                events table, reconstructed from the live DB (2026-10-23)
+sql/                events table, reconstructed from the live DB (2026-10-23); 002_station_regions.sql
+                    (generated seed, applied to Neon 2026-12-13, 525 rows)
 ```
 
 ### Running evals
@@ -224,6 +231,7 @@ Neon project `amtrak-explorer`. Connection string lives in Vercel as
 | `stop_times` | 35,691 | times run past `24:00:00` for overnight trips |
 | `calendar` | 392 | |
 | `events` | growing | usage log |
+| `station_regions` | 525 | B8: `stop_id` (PK, FK stops), `state`, `region`; every train station |
 
 ### `events` columns (15)
 ```
@@ -505,8 +513,9 @@ blocked on having enough data to say anything honest.
 - [ ] **Next phase: browse screen growth.** Specced 2026-12-12 as **PRD §7.1 v2** (every card
       of the Stamp blues Figma sheet, built against the data we actually have). Started before
       write-up D. Done so far: **Map** (card 03), **B3** destination header, **B0** Chip + Pill, **B4** Weekend finder engine
-      (`/api/weekend`, all destinations at once), **B5** travel window (card 04), **B1** trip cards, **B6** filters + empty state. Next, one PR each: B8 regions → B2 overnight
-      timeline → B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
+      (`/api/weekend`, all destinations at once), **B5** travel window (card 04), **B1** trip cards, **B6** filters + empty state, **B8** regions
+      (`station_regions` in Neon, "Name, ST" header + cards, Northeast Corridor pill, region chips).
+      Next, one PR each: B2 overnight timeline → B9 data freshness + B3 extras. Decided: **no fares** (sheet 04/06 not built),
       **regions yes** (hand-curated `station_regions` table, + West), **holiday ring yes**
       (computed US federal holidays, "schedule may differ"), **freshness = load date only**
       (`feed_info` row, no refresh pipeline), **no sleeper pill**. Still no AI in the browse
