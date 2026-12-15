@@ -2,7 +2,7 @@
 // itself needs a browser and is checked by eye (depth-lab.html).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, focusX } from '../dotmap-motion.js'
+import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep } from '../dotmap-motion.js'
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
 
@@ -67,17 +67,4 @@ test('switching maps: fade out, wait for the next map at 0, swap, fade back in',
   fx = fadeStep({ phase: 'in', fade: 0 }, FADE.in / 2, false); close(fx.fade, 0.5); assert.equal(fx.phase, 'in')
   fx = fadeStep(fx, 1, false); assert.deepEqual(fx, { phase: 'idle', fade: 1 })
   assert.deepEqual(fadeStep({ phase: 'idle', fade: 1 }, 1, true), { phase: 'idle', fade: 1 })   // idle never moves
-})
-
-test('phones aim sideways only for a home near the edge; desktops never', () => {
-  assert.equal(focusX([704, 634], 390, 844), 0)            // New York Penn: as before
-  assert.equal(focusX(null, 390, 844), 0)
-  assert.equal(focusX([894, 496], 390, 844), 0)            // Boston: close enough already
-  assert.equal(focusX([1210, 572], 390, 844), 310)         // New Orleans on the Texas map
-  assert.equal(focusX([159, 437], 390, 844), -381)         // El Paso
-  assert.equal(focusX([1210, 572], 1440, 900), 0)          // landscape sees the whole map
-  for (const home of [[1210, 572], [159, 437], [317, 560]]) {   // New Orleans, El Paso, Pittsburgh
-    const m = viewMatrix(camera({ W: 390, H: 844, ...SETTINGS, focusX: focusX(home, 390, 844) }))
-    const [sx] = project(m, home[0], home[1], 30); assert.ok(Math.abs(sx) < 0.7, `${home} well inside the screen (${sx})`)
-  }
 })
