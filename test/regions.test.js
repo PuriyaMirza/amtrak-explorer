@@ -82,15 +82,16 @@ test('seedSql: sorted, upsert, refuses a quote', () => {
   assert.throws(() => seedSql([{ id: 'X', state: "N'Y", region: 'West' }]))
 })
 
-test('the committed seed: 525 stations, signed-off spot checks', () => {
+test('the committed seed: 535 stations (525 + 10 short names, 2026-12-15), signed-off spot checks', () => {
   const seed = readFileSync(new URL('../sql/002_station_regions.sql', import.meta.url), 'utf8')
   const rows = [...seed.matchAll(/\('([A-Z0-9]+)', '([A-Z]{2})', '([A-Za-z -]+)'\)/g)]
     .map(([, id, state, region]) => ({ id, state, region }))
-  assert.equal(rows.length, 525)
+  assert.equal(rows.length, 535)
   const by = Object.fromEntries(rows.map((r) => [r.id, r]))
   assert.equal(by.NYP.region, 'Mid-Atlantic')
   for (const id of ['YNY', 'NRO', 'CRT']) assert.equal(by[id].region, 'Upstate NY')
   assert.deepEqual([by.BLF.state, by.TXA.state, by.NFS.state], ['VT', 'AR', 'ON'])
+  assert.deepEqual([by.TPA.state, by.SLM.state, by.RNO.state, by.DAV.state], ['FL', 'OR', 'NV', 'CA'])   // short names, once filtered out
   for (const r of rows) assert.ok(REGIONS.includes(r.region), r.id)
 })
 

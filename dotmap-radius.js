@@ -7,8 +7,7 @@
 // Data (dotmap-radius/, fetched once by loadRadiusData):
 //   land.json     US outline rings [lon, lat, lon, lat, ...]  (scripts/dotmap/radius-land.mjs, us-atlas)
 //   routes.json   { "<route_id> <name>": [[stop_id, lat, lon], ...] } each route's longest trip (Neon)
-//   stations.txt  "stop_id,lat,lon,state;..." every train station (Neon; state from station_regions,
-//                 + 10 short-named stations it lacks, e.g. Tampa, Salem, Reno, filled in by hand)
+//   stations.txt  "stop_id,lat,lon,state;..." every train station (Neon; state from station_regions)
 //
 // Guard: the stop_id is only a lookup key (Object.hasOwn, so "__proto__" finds nothing); an unknown
 // one returns null. Nothing here reaches a prompt.

@@ -37,14 +37,14 @@ test('listStations: our display names, numeric coordinates, bad positions droppe
   ])
 })
 
-test('listStations: one fixed query, trains only, junk names filtered, no request input', async () => {
+test('listStations: one fixed query, trains only, short real names kept, no request input', async () => {
   const sql = fakeSql([])
   await listStations(sql)
   assert.equal(sql.calls.length, 1)
   const { text, values } = sql.calls[0]
   assert.deepEqual(values, [], 'the query takes no parameters at all')
   assert.match(text, /r\.route_type = 2/, 'trains only (no bus-only Thruway stops)')
-  assert.match(text, /length\(s\.stop_name\) > 5/, 'drops truncated junk names')
+  assert.doesNotMatch(text, /length\(s\.stop_name\)/, 'no name-length filter: it hid Tampa, Reno, Salem...')
   assert.match(text, /stop_lat is not null and s\.stop_lon is not null/)
   assert.match(text, /left join station_regions sr on sr\.stop_id = s\.stop_id/, 'a missing region never hides a pin')
 })
