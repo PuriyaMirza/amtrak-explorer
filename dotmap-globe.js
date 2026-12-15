@@ -163,3 +163,23 @@ export function globeMap(data, stopId, { miles = milesFor(data, stopId) } = {}) 
   }
   return { globe: true, ...land, home: [...home], markers }
 }
+
+// Where the land sits in the map frame (1440x900 units, y down) with the circle centred on
+// `centre` (default: home): the box of the dots within `within` of the centre (default 85% of the
+// circle, where the rim's fade starts, so faint rim dots don't set the frame). null if none.
+export function landBox(map, { centre = map.home, within = RADIUS_UNITS * 0.85 } = {}) {
+  const lo = centre[0] * RAD, la = centre[1] * RAD, n = unit(centre)
+  const e = [-Math.sin(lo), Math.cos(lo), 0], nn = [-Math.sin(la) * Math.cos(lo), -Math.sin(la) * Math.sin(lo), Math.cos(la)]
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  const d = map.dots
+  for (let i = 0; i < d.length; i += map.stride) {
+    const px = d[i], py = d[i + 1], pz = d[i + 2], cd = px * n[0] + py * n[1] + pz * n[2]
+    const tx = px - cd * n[0], ty = py - cd * n[1], tz = pz - cd * n[2], tl = Math.hypot(tx, ty, tz)
+    const r = map.scale * Math.atan2(tl, cd)
+    if (r > within) continue
+    const k = tl > 1e-9 ? r / tl : 0
+    const x = 720 + k * (tx * e[0] + ty * e[1] + tz * e[2]), y = 500 - k * (tx * nn[0] + ty * nn[1] + tz * nn[2])
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+  }
+  return x0 <= x1 ? { x0, y0, x1, y1 } : null
+}

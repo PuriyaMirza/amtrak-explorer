@@ -2,7 +2,7 @@
 // itself needs a browser and is checked by eye (depth-lab.html).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, DEFAULT_VIEW, VIEW_LIMITS, unitsPerPixel, panView, zoomView } from '../dotmap-motion.js'
+import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, DEFAULT_VIEW, VIEW_LIMITS, unitsPerPixel, panView, zoomView, fitView } from '../dotmap-motion.js'
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
 
@@ -85,4 +85,24 @@ test('zoom and pan: the map follows the fingers, the pinch point stays put, limi
   const c1 = camera({ W, H, ...SETTINGS }), c2 = camera({ W, H, ...SETTINGS, view: { z: 2, x: 30, y: -20 } })
   close(c2.dist, c1.dist / 2); close(c2.target[0], 30); close(c2.target[1], c1.target[1] - 20)
   assert.deepEqual(camera({ W, H, ...SETTINGS, view: DEFAULT_VIEW }), c1)   // the default view changes nothing
+})
+
+test('fitView: a phone frames the land in the space under the title', () => {
+  const W = 390, H = 844, top = 230, bottom = 664, box = { x0: 470, y0: 249, x1: 851, y1: 631 }   // Orlando's land
+  const view = fitView({ W, H, box, top, bottom })
+  const m = viewMatrix(camera({ W, H, ...SETTINGS, view }))
+  const px = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]]
+    .map(([x, y]) => project(m, x, y, 20)).map(([x, y]) => [(x + 1) / 2 * W, (1 - y) / 2 * H])
+  const xs = px.map((p) => p[0]), ys = px.map((p) => p[1])
+  assert.ok(Math.min(...xs) >= 14 && Math.max(...xs) <= W - 14, `x ${Math.min(...xs)}..${Math.max(...xs)}`)
+  assert.ok(Math.min(...ys) >= top + 14 && Math.max(...ys) <= bottom - 14, `y ${Math.min(...ys)}..${Math.max(...ys)}`)
+  // it fills one direction (within a few px of the padding), so no big gap is left
+  const fillsW = Math.max(...xs) - Math.min(...xs) > W - 2 * 16 - 6, fillsH = Math.max(...ys) - Math.min(...ys) > bottom - top - 2 * 16 - 6
+  assert.ok(fillsW || fillsH)
+  assert.ok(view.z >= VIEW_LIMITS.zMin && view.z <= 2)
+})
+
+test('fitView: no box or no room keeps the default view', () => {
+  assert.deepEqual(fitView({ W: 390, H: 844, box: null, top: 200, bottom: 600 }), DEFAULT_VIEW)
+  assert.deepEqual(fitView({ W: 390, H: 844, box: { x0: 500, y0: 300, x1: 900, y1: 700 }, top: 600, bottom: 610 }), DEFAULT_VIEW)
 })

@@ -158,15 +158,22 @@
     // files or WebGL are missing, the Northeast map stays as before.
     let dotmap = null, radiusData = null
     const radiusFor = (stopId) => radiusData && globeMap(radiusData, stopId)
+    // phones: the map fills the space between the title and the end of the first screen (page px)
+    function heroArea() {
+      const head = document.querySelector('.hero-head'), hero = document.querySelector('.hero')
+      if (!head || !hero) return null
+      return { top: head.getBoundingClientRect().bottom + scrollY, bottom: hero.getBoundingClientRect().bottom + scrollY }
+    }
     const dotmapReady = loadRadiusData().then((d) => { radiusData = d }, () => {})
       .then(() => {
         const m = radiusFor(homeStation.stop_id)
         // no radius map: the Northeast as before (its default ring is New York Penn's, so only for NYP)
         dotmap = m
-          ? startDotmapMotion(document.getElementById('dotmap-motion'), document.querySelector('.dotmap'), m, m.home)
+          ? startDotmapMotion(document.getElementById('dotmap-motion'), document.querySelector('.dotmap'), m, m.home, heroArea)
           : startDotmapMotion(document.getElementById('dotmap-motion'), document.querySelector('.dotmap'),
             '/dotmap-points.json', homeStation.stop_id === 'NYP' ? undefined : null)
       })
+    document.fonts?.ready.then(() => dotmapReady.then(() => dotmap?.refit()))   // the title's height can change once its font loads
     function followHome() {
       dotmapReady.then(() => {
         if (!dotmap) return

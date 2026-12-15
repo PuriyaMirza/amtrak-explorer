@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { parseRadiusData, radiusMap, RADIUS_UNITS } from '../dotmap-radius.js'
 import {
-  globeMap, globeLand, turn, milesBetween, stepToward, follow, flickVelocity, coast, unit,
+  globeMap, globeLand, landBox, turn, milesBetween, stepToward, follow, flickVelocity, coast, unit,
   GLOBE_FEEL, CENTRE_LIMITS, EARTH_MI,
 } from '../dotmap-globe.js'
 
@@ -102,4 +102,14 @@ test('markers: busiest stations, apart from each other and from home', () => {
 
 test('an unknown stop_id gives null, never a prototype key', () => {
   for (const bad of ['NOPE', '__proto__', 'constructor', '', null, 42]) assert.equal(globeMap(data, bad), null)
+})
+
+test('landBox: the land around the station, inside the circle, in map units', () => {
+  const orl = landBox(globeMap(data, 'ORL')), nyp = landBox(globeMap(data, 'NYP'))
+  for (const b of [orl, nyp]) {
+    assert.ok(b.x0 >= 720 - RADIUS_UNITS && b.x1 <= 720 + RADIUS_UNITS && b.y0 >= 500 - RADIUS_UNITS && b.y1 <= 500 + RADIUS_UNITS)
+    assert.ok(b.x0 < 720 && b.x1 > 720 && b.y0 < 500 && b.y1 > 500)   // the station is on land
+  }
+  // Orlando: Florida ends well above the circle's bottom (the reason for the "Florida gap")
+  assert.ok(orl.y1 < 500 + RADIUS_UNITS * 0.6, `ORL bottom ${orl.y1}`)
 })
