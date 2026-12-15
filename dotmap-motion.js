@@ -25,6 +25,13 @@ const STATIONS = [[628, 701], [717, 504], [773, 587], [871, 541], [510, 789], [8
 const HOME = [704, 634]   // New York Penn
 const STALK_TOP = 95      // world units, times depth
 
+// The dim background dots ("floor") around the map: 7% like dots-bg.svg on desktop, brighter on
+// phones (portrait), where 7% read as almost black. Picked from three previews (10/13/17%) on 2026-12-15.
+export const FLOOR_OPACITY = { desktop: 0.07, portrait: 0.15 }
+export function floorOpacity(W, H) {
+  return W < H ? FLOOR_OPACITY.portrait : FLOOR_OPACITY.desktop
+}
+
 // How much of the map shows across the screen, in map units. Same rule as the CSS box:
 // cover the screen on desktop (1440x900 box scaled to max(100vw, 160vh)); 940 units on portrait.
 export function visibleWidth(W, H) {
@@ -115,7 +122,7 @@ function buildScene() {
   const floor = list()
   for (let j = -260; j <= 410; j++) for (let i = -230; i <= 440; i++) {
     const x = i * 7 + (j & 1 ? 3.5 : 0), y = j * 6.062, d = Math.hypot((x - 720) / 1.3, y - 450)
-    const f = Math.min(1, Math.max(0, (2300 - d) / 500)); if (f > 0) floor.add(x, y, 0, CREAM, 0.07 * f, 2.5)
+    const f = Math.min(1, Math.max(0, (2300 - d) / 500)); if (f > 0) floor.add(x, y, 0, CREAM, f, 2.5)   // opacity set per screen in draw()
   }
   const marks = list(), stalks = list(), ring = list()
   for (const [x, y] of STATIONS) {
@@ -196,7 +203,7 @@ export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json'
 
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
-    plain(P.points, B.floor, N.floor, gl.POINTS, mvp, focal, 1)
+    plain(P.points, B.floor, N.floor, gl.POINTS, mvp, focal, floorOpacity(W, H))
     plain(P.lines, B.stalks, N.stalks, gl.LINES, mvp, focal, 1)
     // map dots
     const m = P.map; gl.useProgram(m.p); gl.bindBuffer(gl.ARRAY_BUFFER, B.map)

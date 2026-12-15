@@ -2,7 +2,7 @@
 // itself needs a browser and is checked by eye (depth-lab.html).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SETTINGS, visibleWidth, camera, viewMatrix, project } from '../dotmap-motion.js'
+import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity } from '../dotmap-motion.js'
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
 
@@ -46,4 +46,10 @@ test('motion 0 freezes the camera whatever the pointer does', () => {
 test('looking straight down still has a valid view (no NaN from the up vector)', () => {
   const m = viewMatrix(camera({ W: 390, H: 844, tiltDeg: 0, motion: 0 }))
   assert.ok(m.every(Number.isFinite))
+})
+
+test('background dots: 15% on phones (portrait), 7% on desktop like dots-bg.svg', () => {
+  assert.equal(floorOpacity(390, 844), 0.15)
+  assert.equal(floorOpacity(1440, 900), 0.07)
+  assert.equal(floorOpacity(1024, 1366), 0.15)   // a portrait tablet counts as portrait
 })
