@@ -332,8 +332,8 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
   let tx = 0, ty = 0, px = 0, py = 0, lastInput = -1e9
   addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; lastInput = performance.now() }, { passive: true })
 
-  // ---- zoom and pan: two fingers on phones (one finger still scrolls the page), trackpad pinch
-  // (ctrl+wheel; Safari: gesture events) and mouse drag on laptops (a two-finger swipe still scrolls).
+  // ---- pan (a globe: turn): two fingers on phones (one finger still scrolls the page) and mouse
+  // drag on laptops (a two-finger swipe still scrolls). No zoom since 2026-12-15 (zoomView kept, unused).
   // Only on the first screen, and never starting on a button, link or field. On a globe map the
   // drag turns the earth instead of panning (see "the globe" below).
   let view = DEFAULT_VIEW
@@ -341,10 +341,7 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
   const onMap = (x, y, target) => scrollY < innerHeight && y < innerHeight - scrollY &&
     !(target instanceof Element && target.closest('button, a, input, select, textarea, label, summary, [role="button"], .home-station'))
   const changed = () => { lastInput = performance.now(); if (reduce) draw() }
-  const fromCentre = (x, y) => [x - innerWidth / 2, y - innerHeight / 2]
   const globe = () => !!(data && data.globe)
-  // zoom around the station on a globe (dragging turns it instead of moving the aim)
-  const zoomAround = (x, y) => globe() ? [0, 0] : fromCentre(x, y)
 
   // ---- the globe: target = where the fingers say; centre = what is drawn, gliding after it ----
   let centre = null, target = null, vel = [0, 0], samples = [], lastTurn = -1e9, turning = false, homeTimer = 0
@@ -391,33 +388,17 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
   }, { passive: true })
   addEventListener('touchmove', (e) => {
     if (!pinch || e.touches.length !== 2) return
-    e.preventDefault()   // the map, not the page, zooms
+    e.preventDefault()   // the map moves, not the page (no page pinch-zoom over the map)
     const g = two(e.touches)
-    if (globe()) {   // pinch zooms around the station; the fingers' drag turns the earth
-      view = zoomView(pinch.view, g.d / pinch.d, 0, 0, pinch.upp)
-      turnBy(g.x - pinch.last.x, g.y - pinch.last.y); pinch.last = g; return
-    }
-    const [fx, fy] = fromCentre(pinch.x, pinch.y)
-    const zoomed = zoomView(pinch.view, g.d / pinch.d, fx, fy, pinch.upp)
-    view = panView(zoomed, g.x - pinch.x, g.y - pinch.y, pinch.upp * pinch.view.z / zoomed.z); changed()
+    if (globe()) { turnBy(g.x - pinch.last.x, g.y - pinch.last.y); pinch.last = g; return }   // the fingers' drag turns the earth
+    view = panView(pinch.view, g.x - pinch.x, g.y - pinch.y, pinch.upp); changed()
   }, { passive: false })
   addEventListener('touchend', (e) => { if (e.touches.length < 2 && pinch) { pinch = null; endTurn() } }, { passive: true })
   addEventListener('touchcancel', () => { if (pinch) { pinch = null; endTurn() } }, { passive: true })
-  // trackpad pinch: Chrome, Edge and Firefox send ctrl+wheel
-  addEventListener('wheel', (e) => {
-    if (!e.ctrlKey || !onMap(e.clientX, e.clientY, e.target)) return
-    e.preventDefault()
-    view = zoomView(view, Math.exp(-e.deltaY * 0.01), ...zoomAround(e.clientX, e.clientY), upp()); changed()
-  }, { passive: false })
-  // Safari: gesture events (trackpad pinch on a Mac; on iPhone the touch handlers above do the work)
-  let gScale = 1
-  addEventListener('gesturestart', (e) => { if (pinch || onMap(e.clientX, e.clientY, e.target)) { e.preventDefault(); gScale = 1 } })
-  addEventListener('gesturechange', (e) => {
-    if (!onMap(e.clientX, e.clientY, e.target)) return
-    e.preventDefault()
-    if (pinch) return
-    view = zoomView(view, e.scale / gScale, ...zoomAround(e.clientX, e.clientY), upp()); gScale = e.scale; changed()
-  })
+  // No map zoom (removed 2026-12-15, after the globe): trackpad pinch and ctrl+wheel are left to the
+  // browser. Safari on iPhone: block its page zoom only while two fingers are turning the map.
+  addEventListener('gesturestart', (e) => { if (pinch) e.preventDefault() })
+  addEventListener('gesturechange', (e) => { if (pinch) e.preventDefault() })
   // mouse drag pans (a globe: turns)
   let drag = null
   addEventListener('mousedown', (e) => {

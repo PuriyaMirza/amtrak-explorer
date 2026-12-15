@@ -166,13 +166,13 @@ dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18
                     frame for reduced motion. No WebGL / no points file = canvas removed, SVG map stays.
                     show(map, home): the bright dots sink to the floor (0.7 s), swap, rise (0.9 s); newest
                     call wins; reduced motion swaps at once. camera()/visibleWidth()/fadeStep() pure, tested.
-                    Zoom/pan (first screen only, never from a button/link/field): phones pinch + two-finger
-                    drag (one finger still scrolls; page pinch-zoom is blocked over the map), laptops trackpad
-                    pinch (ctrl+wheel; Safari gesture events) + mouse drag (two-finger swipe still scrolls).
-                    0.7x-4x, aim stays within 360 units of the station; resets on a map switch.
-                    panView()/zoomView()/unitsPerPixel() pure, tested.
+                    Pan (first screen only, never from a button/link/field): phones two-finger drag (one
+                    finger still scrolls; page pinch-zoom is blocked while two fingers are on the map),
+                    laptops mouse drag (two-finger swipe still scrolls). Aim stays within 360 units of the
+                    station; resets on a map switch. NO zoom since 2026-12-15 (removed with the globe;
+                    trackpad pinch is the browser's again; zoomView() kept, unused). panView()/unitsPerPixel() pure, tested.
                     Globe maps (the page's, 2026-12-15): the same gestures' drag TURNS the earth under the
-                    still circle instead of panning (pinch zooms around the station); flick coasts ~1 s,
+                    still circle instead of panning; flick coasts ~1 s,
                     then 1.6 s after the last touch it glides home. 60 fps while turning, 24 at rest; time
                     is real time (dt). Flat maps (dotmap-points.json fallback) pan as before
 dotmap-globe.js     the globe (roll lab, 2026-12-15): globeMap(data, stopId) = every US land dot as a unit
