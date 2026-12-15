@@ -15,7 +15,8 @@
 // World units are the 1440x900 map's units: x east, y north, z up.
 
 const FPS_CAP = 24
-export const SETTINGS = { depth: 0.08, tiltDeg: 18, motion: 0.3 }   // the depth lab's sliders; motion 40% -> 30% after the preview
+// the depth lab's sliders; motion 40% -> 30% after the preview; zoom 130% picked from three previews (115/130/150%) on 2026-12-15
+export const SETTINGS = { depth: 0.08, tiltDeg: 18, motion: 0.3, zoom: 1.3 }
 const SPEED = 20   // pulse speed, px/s along the line (motion lab)
 const GAIN = 1.2   // pulse strength (motion lab, 120%)
 const FOVY = 35 * Math.PI / 180
@@ -40,14 +41,14 @@ export function visibleWidth(W, H) {
 
 // Camera for one frame. px, py: pointer (or drift) in -1..1; drift: the slow sway, in radians.
 // Tilt is measured from straight down. Returns eye and target in world units.
-export function camera({ W, H, tiltDeg, motion, px = 0, py = 0, drift = 0 }) {
+export function camera({ W, H, tiltDeg, motion, zoom = 1, px = 0, py = 0, drift = 0 }) {
   const asp = W / H, fx = 2 * Math.atan(Math.tan(FOVY / 2) * asp)
   // portrait: come closer as the tilt shrinks the map (the lab's rule)
   const near = W < H ? 1.05 - 0.35 * tiltDeg / 36 : 1.05
-  const dist = (visibleWidth(W, H) / 2) / Math.tan(fx / 2) * near
+  const dist = (visibleWidth(W, H) / 2) / Math.tan(fx / 2) * near / zoom   // zoom 1.3 = camera 1.3x closer
   const yaw = (drift + px * 0.22) * motion
   const pitch = Math.max(0, tiltDeg * Math.PI / 180 + py * 0.14 * motion)
-  const target = [0, -10, 20]
+  const target = [0, -10 - 200 * (zoom - 1), 20]   // zoomed in: aim a little south so the southern stations stay on 16:9 screens
   const eye = [target[0] + dist * Math.sin(pitch) * Math.sin(yaw),
     target[1] - dist * Math.sin(pitch) * Math.cos(yaw),
     target[2] + dist * Math.cos(pitch)]

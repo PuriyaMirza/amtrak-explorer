@@ -7,7 +7,7 @@ import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity } fro
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
 
 test('the settings are the ones picked in the depth lab', () => {
-  assert.deepEqual(SETTINGS, { depth: 0.08, tiltDeg: 18, motion: 0.3 })
+  assert.deepEqual(SETTINGS, { depth: 0.08, tiltDeg: 18, motion: 0.3, zoom: 1.3 })
 })
 
 test('visibleWidth follows the CSS box: cover on desktop, 940 map units on portrait', () => {
@@ -35,6 +35,11 @@ test('with the tilt, north stays up and the stations stay on screen', () => {
       assert.ok(Math.abs(sx) < 1 && Math.abs(sy) < 1, `station ${x},${y} on screen at ${W}x${H}`)
     }
   }
+})
+
+test('zoom 1.3 brings the camera 1.3x closer', () => {
+  const a = camera({ W: 1440, H: 900, tiltDeg: 18, motion: 0 }), b = camera({ W: 1440, H: 900, tiltDeg: 18, motion: 0, zoom: 1.3 })
+  close(a.dist / b.dist, 1.3)
 })
 
 test('motion 0 freezes the camera whatever the pointer does', () => {
