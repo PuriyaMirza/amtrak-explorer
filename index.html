@@ -133,8 +133,8 @@
   </main>
 
   <script type="module">
-    import { startDotmapMotion } from './dotmap-motion.js'
-    startDotmapMotion(document.getElementById('dotmap-motion'), document.querySelector('.dotmap'))
+    import { startDotmapMotion, floorOpacity } from './dotmap-motion.js'
+    import { loadRadiusData, radiusMap } from './dotmap-radius.js'
     import { logEvent, deviceId, sessionId } from './events.js'
     import { formatToolCall } from './tool-labels.js'
     import { loadHomeStation, saveHomeStation, stationFromSearchRow } from './home-station.js'
@@ -150,6 +150,29 @@
 
     let homeStation = loadHomeStation(localStorage)
     homeButton.textContent = homeStation.name
+
+    // The first-screen map follows the home station: everything within 400 miles of it, built
+    // here (dotmap-radius.js, ~0.1 s) from three small files fetched once. The SVG Northeast shows
+    // meanwhile; if the files or WebGL are missing, the Northeast map stays as before.
+    let dotmap = null, radiusData = null
+    const radiusFor = (stopId) => radiusData && radiusMap(radiusData, stopId, { floor: floorOpacity(innerWidth, innerHeight) })
+    const dotmapReady = loadRadiusData().then((d) => { radiusData = d }, () => {})
+      .then(() => {
+        const m = radiusFor(homeStation.stop_id)
+        // no radius map: the Northeast as before (its default ring is New York Penn's, so only for NYP)
+        dotmap = m
+          ? startDotmapMotion(document.getElementById('dotmap-motion'), document.querySelector('.dotmap'), m, m.home)
+          : startDotmapMotion(document.getElementById('dotmap-motion'), document.querySelector('.dotmap'),
+            '/dotmap-points.json', homeStation.stop_id === 'NYP' ? undefined : null)
+      })
+    function followHome() {
+      dotmapReady.then(() => {
+        if (!dotmap) return
+        const m = radiusFor(homeStation.stop_id)
+        if (m) dotmap.show(m, m.home)   // fade across to the new circle
+        else dotmap.setHome(null)       // no data for it: keep this map, no ring
+      })
+    }
 
     function setPickerOpen(open) {
       homePicker.hidden = !open
@@ -185,6 +208,7 @@
           homeStation = saveHomeStation(localStorage, stationFromSearchRow(row))
           homeButton.textContent = homeStation.name
           stationMap?.setHome(homeStation.stop_id)
+          followHome()
           finder?.refresh()
           setPickerOpen(false)
           homeButton.focus()

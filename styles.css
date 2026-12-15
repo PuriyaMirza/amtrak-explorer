@@ -428,3 +428,4 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 .feed-line { display: block; margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .feed-line[hidden] { display: none; }
 .finder .feed-line, #finder-feed { margin-top: 14px; }
+.dotmap-dragging, .dotmap-dragging * { cursor: grabbing !important; }
