@@ -160,8 +160,8 @@ dot-map layout      the SVG map (the no-WebGL FALLBACK): every layer sits in .do
                     Hidden by .dotmap.gl3d once dotmap-motion.js has drawn
 dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18°, motion 30%, from
                     depth-lab.html; zoom 130%): every dot from dotmap-points.json raised off the dim floor, rail-line
-                    ridges, pulses (20 px/s, 120%), stations on stalks; dim floor dots 7% desktop / 12% portrait
-                    (floorOpacity); camera drifts and follows the
+                    ridges, pulses (20 px/s, 120%), stations on stalks; dim floor dots OFF since 2026-12-15
+                    (floorOpacity 0; map dots 55% size, mix(1.375, 1.98)); camera drifts and follows the
                     pointer. 24 fps cap, static buffers; paused when scrolled past or tab hidden; still
                     frame for reduced motion. No WebGL / no points file = canvas removed, SVG map stays.
                     show(map, home): the bright dots sink to the floor (0.7 s), swap, rise (0.9 s); newest
@@ -174,13 +174,19 @@ dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18
                     Globe maps (the page's, 2026-12-15): the same gestures' drag TURNS the earth under the
                     still circle instead of panning; flick coasts ~1 s,
                     then 1.6 s after the last touch it glides home. 60 fps while turning, 24 at rest; time
-                    is real time (dt). Flat maps (dotmap-points.json fallback) pan as before
+                    is real time (dt). Flat maps (dotmap-points.json fallback) pan as before.
+                    Phones (portrait) frame the land, not the circle (the "Florida gap" fix, 2026-12-15):
+                    fitView() zooms (0.7-2x) and aims so landBox() fills the space between the title and
+                    the end of the first screen (index.html heroArea(), re-measured once fonts load);
+                    laptops unchanged
 dotmap-globe.js     the globe (roll lab, 2026-12-15): globeMap(data, stopId) = every US land dot as a unit
-                    vector (same texture as dotmap-radius.js), built once per circle size (400/600 mi) and
+                    vector (same texture as dotmap-radius.js, but spacing SP = 5, not 7: denser, picked from the
+                    "55% dots, spacing 5" artifact), built once per circle size (400/600 mi) and
                     cached, so a station switch builds nothing; up to 90 gold stations anywhere, rolling in
                     with the land. GLOBE_FEEL {sens 0.5, smooth 0.5, fps 60, homeAfterMs 1600}, picked with
                     the lab sliders. turn/stepToward/follow/flickVelocity/coast pure, tested. Centre kept
-                    in North America (CENTRE_LIMITS). Unknown stop_id → null, as dotmap-radius.js
+                    in North America (CENTRE_LIMITS). landBox(): the land's extent in the circle (for fitView).
+                    Unknown stop_id → null, as dotmap-radius.js
 dotmap-radius.js    the map follows "Your station": land + rail lines within 400 mi of it (picked over
                     250/300 and over fixed regions, 2026-12-15; 600 mi for FL, WA, OR stations,
                     RADIUS_BY_STATE / milesFor), built in the browser (~0.1 s, pure, no

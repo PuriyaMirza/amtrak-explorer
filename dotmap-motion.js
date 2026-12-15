@@ -19,7 +19,7 @@
 // still circle; let go and it glides back to the station. dotmap-points.json maps stay flat (the
 // fallback when the radius data can't load) and pan as before.
 
-import { GLOBE_FEEL, turn, follow, stepToward, flickVelocity, coast, unit } from './dotmap-globe.js'
+import { GLOBE_FEEL, turn, follow, stepToward, flickVelocity, coast, unit, landBox } from './dotmap-globe.js'
 import { RADIUS_UNITS } from './dotmap-radius.js'
 
 const FPS_CAP = 24   // at rest; a globe turning draws at GLOBE_FEEL.fps
@@ -50,9 +50,10 @@ export function fadeStep({ phase, fade }, dt, ready) {
   return { phase, fade }
 }
 
-// The dim background dots ("floor") around the map: 7% like dots-bg.svg on desktop, brighter on
+// The dim background dots ("floor"): OFF since 2026-12-15 (smaller, denser map dots read better alone).
+// Kept as a setting (rim fades to it). Was 7% like dots-bg.svg on desktop, brighter on
 // phones (portrait), where 7% read as almost black. Picked from three previews (10/13/17%) on 2026-12-15 as 15%; lowered to 12% the same day.
-export const FLOOR_OPACITY = { desktop: 0.07, portrait: 0.12 }
+export const FLOOR_OPACITY = { desktop: 0, portrait: 0 }
 export function floorOpacity(W, H) {
   return W < H ? FLOOR_OPACITY.portrait : FLOOR_OPACITY.desktop
 }
@@ -99,6 +100,31 @@ export function camera({ W, H, tiltDeg, motion, zoom = 1, px = 0, py = 0, drift 
     target[1] - dist * Math.sin(pitch) * Math.cos(yaw),
     target[2] + dist * Math.cos(pitch)]
   return { eye, target, yaw, dist, asp }
+}
+
+// Phones (portrait): frame the land in the free space between the title and the bottom of the
+// first screen, instead of centring the circle on the whole screen (the "Florida gap", 2026-12-15).
+// box: landBox() in map units; top, bottom: that space's edges in px from the canvas top. Solved by
+// a few rounds of "project the box, scale and shift toward the target", since the tilt makes it
+// non-linear. Zoom kept in 0.7..2.
+export function fitView({ W, H, box, top, bottom, pad = 16 }) {
+  let view = DEFAULT_VIEW
+  const fw = W - 2 * pad, fh = bottom - top - 2 * pad
+  if (!box || !(fw > 0) || !(fh > 0)) return view
+  for (let i = 0; i < 8; i++) {
+    const m = viewMatrix(camera({ W, H, ...SETTINGS, view }))
+    const pts = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]].map(([x, y]) => project(m, x, y, 20))
+    const xs = pts.map((p) => (p[0] + 1) / 2 * W), ys = pts.map((p) => (1 - p[1]) / 2 * H)
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys)
+    const s = Math.min(fw / (maxX - minX), fh / (maxY - minY))
+    const upp = unitsPerPixel(W, H, SETTINGS.tiltDeg, SETTINGS.zoom, view)
+    const dx = (minX + maxX) / 2 - W / 2, dy = (minY + maxY) / 2 - (top + bottom) / 2
+    const z = Math.min(2, Math.max(VIEW_LIMITS.zMin, view.z * s))
+    view = { z, x: view.x + dx * upp, y: view.y - dy * upp }
+    const d = Math.hypot(view.x, view.y), k = d > VIEW_LIMITS.pan ? VIEW_LIMITS.pan / d : 1
+    view = { z, x: view.x * k, y: view.y * k }
+  }
+  return view
 }
 
 // --- small matrix helpers (column-major, as WebGL wants) ---
@@ -154,7 +180,7 @@ const MAP_VS = `attribute vec2 a_pos; attribute vec4 a_info;
     }
     float a = clamp(pulse * u_gain * u_fade, 0.0, 1.0);
     v_col = vec4(vec3(0.965, 0.953, 0.933) * op * (1.0 - a) + vec3(0.953, 0.839, 0.651) * a, op + a * (1.0 - op));
-    gl_PointSize = max(1.0, mix(2.5, 3.6, a) * u_focal / gl_Position.w);
+    gl_PointSize = max(1.0, mix(1.375, 1.98, a) * u_focal / gl_Position.w);
   }`
 // Everything else: position, premultiplied colour, size in world units (lines ignore size).
 const PLAIN_VS = `attribute vec3 a_pos; attribute vec4 a_col; attribute float a_size;
@@ -195,7 +221,7 @@ const GLOBE_MAP_VS = GLOBE_HEAD + `attribute vec3 a_p; attribute vec4 a_info;
     float a = clamp(pulse * u_gain * u_fade * edge, 0.0, 1.0);
     v_col = vec4(vec3(0.965, 0.953, 0.933) * op * (1.0 - a) + vec3(0.953, 0.839, 0.651) * a, op + a * (1.0 - op));
     gl_Position = at(m.xy, z);
-    gl_PointSize = max(1.0, mix(2.5, 3.6, a) * u_focal / gl_Position.w);
+    gl_PointSize = max(1.0, mix(1.375, 1.98, a) * u_focal / gl_Position.w);
   }`
 // markers, stalks and the home ring: a point on the earth + an offset (map units) and height, a colour
 const GLOBE_PLAIN_VS = GLOBE_HEAD + `attribute vec3 a_p; attribute vec3 a_off; attribute vec4 a_col;
@@ -254,7 +280,9 @@ function buildGlobeScene(markers, home) {
 const loadMap = (source) => typeof source === 'string'
   ? fetch(source).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
   : Promise.resolve(source).then((m) => { if (!m || !(Array.isArray(m.dots) || m.dots instanceof Float32Array)) throw new Error('no map'); return m })
-export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', homeXY = HOME) {
+// freeArea (optional): () => { top, bottom } in px from the canvas top, the space a phone's map
+// should fill (below the title, above the end of the first screen); see fitView.
+export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', homeXY = HOME, freeArea = null) {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: true })
   if (!gl) { canvas.remove(); return null }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -298,8 +326,8 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
   let fx = { phase: 'idle', fade: 1 }, next = null, request = 0, lastNow = 0
   function swap() {
     data = next.data; stations = next.stations; home = next.home; next = null
-    view = DEFAULT_VIEW   // a new map starts from its station (it's invisible at this moment)
     centreOnHome()
+    view = baseView()   // a new map starts from its station, framed (it's invisible at this moment)
     if (P && !gl.isContextLost()) upload(false)
   }
   function tickFade(now) {
@@ -325,6 +353,7 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
     // differs from innerHeight while the address bar shows
     dpr = Math.min(2, devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr)
+    if (data && data.globe) view = baseView()
     draw()
   }
 
@@ -337,6 +366,15 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
   // Only on the first screen, and never starting on a button, link or field. On a globe map the
   // drag turns the earth instead of panning (see "the globe" below).
   let view = DEFAULT_VIEW
+  // where a globe map rests: on phones, its land framed in the free area (fitView); else as before
+  function baseView() {
+    if (!data || !data.globe || !freeArea || W >= H) return DEFAULT_VIEW
+    const a = freeArea()
+    if (!a) return DEFAULT_VIEW
+    data.box ??= landBox(data)
+    return fitView({ W, H, box: data.box, top: a.top, bottom: a.bottom })
+  }
+  function refit() { if (data && data.globe) { view = baseView(); draw() } }   // e.g. once the title's font has loaded
   const upp = () => unitsPerPixel(W, H, SETTINGS.tiltDeg, SETTINGS.zoom, view)
   const onMap = (x, y, target) => scrollY < innerHeight && y < innerHeight - scrollY &&
     !(target instanceof Element && target.closest('button, a, input, select, textarea, label, summary, [role="button"], .home-station'))
@@ -509,5 +547,5 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
       if (reduce) { t = 4; draw() } else requestAnimationFrame(loop)
     })
     .catch((err) => { console.warn('dot map 3D off:', err.message); map.classList.remove('gl3d'); canvas.remove() })   // static map stays
-  return { show, setHome }
+  return { show, setHome, refit }
 }

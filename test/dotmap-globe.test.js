@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { parseRadiusData, radiusMap, RADIUS_UNITS } from '../dotmap-radius.js'
 import {
-  globeMap, globeLand, turn, milesBetween, stepToward, follow, flickVelocity, coast, unit,
-  GLOBE_FEEL, CENTRE_LIMITS, EARTH_MI,
+  globeMap, globeLand, landBox, turn, milesBetween, stepToward, follow, flickVelocity, coast, unit,
+  GLOBE_FEEL, CENTRE_LIMITS, EARTH_MI, SP,
 } from '../dotmap-globe.js'
 
 const read = (f) => fs.readFileSync(new URL('../dotmap-radius/' + f, import.meta.url), 'utf8')
@@ -74,7 +74,7 @@ test('a globe map: every dot on the sphere, in the US, with sane values', () => 
   const m = globeMap(data, 'NYP')
   assert.equal(m.stride, 7); assert.equal(m.globe, true); assert.deepEqual(m.home, data.stations.NYP)
   const n = m.dots.length / 7
-  assert.ok(Number.isInteger(n) && n > 30000, `${n} dots`)
+  assert.ok(Number.isInteger(n) && n > 60000, `${n} dots`)
   for (let i = 0; i < m.dots.length; i += 7) {
     const [x, y, z, o, li] = m.dots.slice(i, i + 5)
     near(Math.hypot(x, y, z), 1, 1e-5)
@@ -87,7 +87,7 @@ test('around the station, the globe shows about what the flat radius map did', (
     const g = globeMap(data, id), flat = radiusMap(data, id)
     let inside = 0
     for (let i = 0; i < g.dots.length; i += 7) if (fromCentre([g.dots[i], g.dots[i + 1], g.dots[i + 2]], g.home, g.scale) <= RADIUS_UNITS) inside++
-    const ratio = inside / (flat.dots.length / 6)
+    const ratio = inside / (flat.dots.length / 6) * (SP / 7) ** 2   // the flat map's spacing is 7
     assert.ok(ratio > 0.85 && ratio < 1.15, `${id}: ${inside} vs ${flat.dots.length / 6}`)
   }
 })
@@ -102,4 +102,14 @@ test('markers: busiest stations, apart from each other and from home', () => {
 
 test('an unknown stop_id gives null, never a prototype key', () => {
   for (const bad of ['NOPE', '__proto__', 'constructor', '', null, 42]) assert.equal(globeMap(data, bad), null)
+})
+
+test('landBox: the land around the station, inside the circle, in map units', () => {
+  const orl = landBox(globeMap(data, 'ORL')), nyp = landBox(globeMap(data, 'NYP'))
+  for (const b of [orl, nyp]) {
+    assert.ok(b.x0 >= 720 - RADIUS_UNITS && b.x1 <= 720 + RADIUS_UNITS && b.y0 >= 500 - RADIUS_UNITS && b.y1 <= 500 + RADIUS_UNITS)
+    assert.ok(b.x0 < 720 && b.x1 > 720 && b.y0 < 500 && b.y1 > 500)   // the station is on land
+  }
+  // Orlando: Florida ends well above the circle's bottom (the reason for the "Florida gap")
+  assert.ok(orl.y1 < 500 + RADIUS_UNITS * 0.6, `ORL bottom ${orl.y1}`)
 })
