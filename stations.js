@@ -9,8 +9,9 @@ import { stationRegions } from './regions.js'
 // One fixed query, no parameters from the request at all.
 //   - only stops that some route_type 2 (train) trip stops at: bus-only Thruway
 //     stops are left out, so a pin never opens an empty "no trains" header
-//   - length(stop_name) > 5 drops the truncated junk names ("Lbo", "Old"; see
-//     CLAUDE.md "Real data-quality findings")
+//   - no name-length filter: the truncated junk names ("Lbo", "Old", "Saa", "Wmd")
+//     are not train stops, so the check above already drops them. The old
+//     length(stop_name) > 5 filter also hid 10 real stations (Tampa, Reno, Salem, ...)
 //   - stops without coordinates can't be drawn, so they are skipped
 export async function listStations(sql) {
   // station_regions (B8) is a left join: a station without a row still gets
@@ -20,7 +21,6 @@ export async function listStations(sql) {
     from stops s
     left join station_regions sr on sr.stop_id = s.stop_id
     where s.stop_lat is not null and s.stop_lon is not null
-      and length(s.stop_name) > 5
       and exists (
         select 1 from stop_times st
         join trips t on t.trip_id = st.trip_id

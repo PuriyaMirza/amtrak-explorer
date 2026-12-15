@@ -6,9 +6,9 @@
 //   node scripts/build-regions.js stations.txt --dry-run  # report only
 //
 // stations.txt: one "STOP_ID LAT LON" per line, the same stations listStations()
-// returns (train stations, real names, with coordinates). Make it with:
+// returns (train stations with coordinates). Make it with:
 //   psql "$DATABASE_URL" -At -F ' ' -c "select stop_id, stop_lat, stop_lon from stops s
-//     where stop_lat is not null and length(stop_name) > 5 and exists (select 1 from
+//     where stop_lat is not null and exists (select 1 from
 //     stop_times st join trips t using (trip_id) join routes r using (route_id)
 //     where st.stop_id = s.stop_id and r.route_type = 2) order by 1" > stations.txt
 //

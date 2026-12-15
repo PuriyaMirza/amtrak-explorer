@@ -532,7 +532,7 @@ const MAX_SERVICE_DAYS_BACK = 3
 // One fixed query instead of one findDirectTrains call per destination (100+
 // queries from NYP). Same rules as findDirectTrains (legsToTrains), plus:
 //   - trains only (route_type 2): Thruway buses aren't trains
-//   - junk station names dropped (length(stop_name) > 5), as in stations.js
+//   - no name-length filter (as in stations.js): junk names aren't train stops
 //   - restricted legs (no boarding / no getting off) are simply left out
 //
 // Returns plain data: { date, outsideFeed, calendarWindow, stations }
@@ -587,7 +587,6 @@ export async function findDirectTrainsAll(sql, { stopId, date, direction }) {
       join calendar c on c.service_id = t.service_id
       where a.stop_id = ${stopId}
         and r.route_type = 2
-        and length(s.stop_name) > 5
         and c.end_date::int >= ${earliest} and c.start_date::int <= ${latest}`
     : await sql`
       select /* legs all: to */
@@ -615,7 +614,6 @@ export async function findDirectTrainsAll(sql, { stopId, date, direction }) {
       join calendar c on c.service_id = t.service_id
       where b.stop_id = ${stopId}
         and r.route_type = 2
-        and length(s.stop_name) > 5
         and c.end_date::int >= ${earliest} and c.start_date::int <= ${latest}`
 
   // Group by the other station, then run the same per-date rules as findDirectTrains.
