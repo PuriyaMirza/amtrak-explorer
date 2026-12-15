@@ -21,10 +21,26 @@ const SPEED = 20   // pulse speed, px/s along the line (motion lab)
 const GAIN = 1.2   // pulse strength (motion lab, 120%)
 const FOVY = 35 * Math.PI / 180
 const CREAM = [0.965, 0.953, 0.933], GOLD = [0.659, 0.518, 0.353]
-// Station markers, in the map's 1440x900 coordinates (same as the SVG fallback in index.html)
+// Northeast station markers, in the map's 1440x900 coordinates (same as the SVG fallback in
+// index.html). Area maps (dotmap-areas/*.json) carry their own: markers, and a home position.
 const STATIONS = [[628, 701], [717, 504], [773, 587], [871, 541], [510, 789], [894, 496]]
 const HOME = [704, 634]   // New York Penn
 const STALK_TOP = 95      // world units, times depth
+
+// Switching maps: the bright dots sink and dim to the floor (fade 1 -> 0), the next map's dots
+// replace them, then rise back (0 -> 1). Pure, so the timing is tested without WebGL.
+export const FADE = { out: 0.7, in: 0.9 }   // seconds
+export function fadeStep({ phase, fade }, dt, ready) {
+  if (phase === 'out') {
+    fade = Math.max(0, fade - dt / FADE.out)
+    return { phase: fade === 0 && ready ? 'swap' : 'out', fade }   // waits at 0 until the next map has loaded
+  }
+  if (phase === 'in') {
+    fade = Math.min(1, fade + dt / FADE.in)
+    return { phase: fade === 1 ? 'idle' : 'in', fade }
+  }
+  return { phase, fade }
+}
 
 // The dim background dots ("floor") around the map: 7% like dots-bg.svg on desktop, brighter on
 // phones (portrait), where 7% read as almost black. Picked from three previews (10/13/17%) on 2026-12-15.
@@ -93,12 +109,12 @@ const ROUND = `precision mediump float; varying vec4 v_col;
 const FLAT = `precision mediump float; varying vec4 v_col; void main() { gl_FragColor = v_col; }`
 // Map dots: height from brightness + a ridge on the rail lines; pulses brighten to gold.
 const MAP_VS = `attribute vec2 a_pos; attribute vec4 a_info;
-  uniform mat4 u_mvp; uniform float u_focal, u_shift, u_gain, u_h;
+  uniform mat4 u_mvp; uniform float u_focal, u_shift, u_gain, u_h, u_fade, u_floor;
   varying vec4 v_col;
   void main() {
-    float op = a_info.x, li = a_info.y, s = a_info.z, dl = a_info.w;
+    float op = mix(u_floor, a_info.x, u_fade), li = a_info.y, s = a_info.z, dl = a_info.w;
     float ridge = li >= 0.0 ? exp(-dl * dl / 40.0) : 0.0;
-    float z = u_h * (16.0 + op * 34.0 + ridge * 14.0);
+    float z = u_h * (16.0 + a_info.x * 34.0 + ridge * 14.0) * u_fade;   // and down at floor height
     gl_Position = u_mvp * vec4(a_pos.x - 720.0, 450.0 - a_pos.y, z, 1.0);
     float pulse = 0.0;
     if (li >= 0.0) {
@@ -106,7 +122,7 @@ const MAP_VS = `attribute vec2 a_pos; attribute vec4 a_info;
       float d2 = mod(s + u_shift * 0.8 + li * 53.0, 230.0);   // train 2 runs the other way
       pulse = max(exp(-d1 / 22.0), exp(-d2 / 22.0)) * ridge;
     }
-    float a = clamp(pulse * u_gain, 0.0, 1.0);
+    float a = clamp(pulse * u_gain * u_fade, 0.0, 1.0);
     v_col = vec4(vec3(0.965, 0.953, 0.933) * op * (1.0 - a) + vec3(0.953, 0.839, 0.651) * a, op + a * (1.0 - op));
     gl_PointSize = max(1.0, mix(2.5, 3.6, a) * u_focal / gl_Position.w);
   }`
@@ -117,7 +133,7 @@ const PLAIN_VS = `attribute vec3 a_pos; attribute vec4 a_col; attribute float a_
     gl_PointSize = max(1.0, a_size * u_focal / gl_Position.w); }`
 
 // Vertex lists for the floor, the markers and the lines (8 floats each: x y z r g b a size)
-function buildScene() {
+function buildScene(stations, home) {
   const list = () => { const v = []; return { v, add(x, y, z, c, a, size) { v.push(x - 720, 450 - y, z, c[0] * a, c[1] * a, c[2] * a, a, size) } } }
   // the dim floor: dots-bg.svg's hex grid (7 x 6.062, opacity 0.07), fading out far from the map
   const floor = list()
@@ -126,26 +142,31 @@ function buildScene() {
     const f = Math.min(1, Math.max(0, (2300 - d) / 500)); if (f > 0) floor.add(x, y, 0, CREAM, f, 2.5)   // opacity set per screen in draw()
   }
   const marks = list(), stalks = list(), ring = list()
-  for (const [x, y] of STATIONS) {
+  for (const [x, y] of stations) {
     marks.add(x, y, STALK_TOP, GOLD, 1, 10)
     stalks.add(x, y, 30, GOLD, 0.7, 0); stalks.add(x, y, STALK_TOP, GOLD, 0.7, 0)
   }
-  marks.add(HOME[0], HOME[1], STALK_TOP + 20, CREAM, 1, 10)
-  stalks.add(HOME[0], HOME[1], 30, CREAM, 0.8, 0); stalks.add(HOME[0], HOME[1], STALK_TOP + 20, CREAM, 0.8, 0)
-  for (let k = 0; k < 48; k++) for (const kk of [k, k + 1]) {
-    const a = kk / 48 * Math.PI * 2
-    ring.add(HOME[0] + Math.cos(a) * 16, HOME[1] + Math.sin(a) * 16, STALK_TOP + 20, CREAM, 1, 0)
+  if (home) {   // no home: the chosen station isn't on this map
+    marks.add(home[0], home[1], STALK_TOP + 20, CREAM, 1, 10)
+    stalks.add(home[0], home[1], 30, CREAM, 0.8, 0); stalks.add(home[0], home[1], STALK_TOP + 20, CREAM, 0.8, 0)
+    for (let k = 0; k < 48; k++) for (const kk of [k, k + 1]) {
+      const a = kk / 48 * Math.PI * 2
+      ring.add(home[0] + Math.cos(a) * 16, home[1] + Math.sin(a) * 16, STALK_TOP + 20, CREAM, 1, 0)
+    }
   }
   return { floor: floor.v, marks: marks.v, stalks: stalks.v, ring: ring.v }
 }
 
-// canvas: the full-screen canvas in .dotmap; map: the .dotmap element (gets .gl3d once drawn)
+// canvas: the full-screen canvas in .dotmap; map: the .dotmap element (gets .gl3d once drawn).
+// Returns { show(url, home) }: fade to the map at url (dotmap-points.json format; area files add
+// markers), with the home ring at home ([x, y] or null). Not available without WebGL: returns null.
 export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json') {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: true })
-  if (!gl) { canvas.remove(); return }
+  if (!gl) { canvas.remove(); return null }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   let data = null, P = null, B = null, N = null
+  let stations = STATIONS, home = HOME
   function build() {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s)
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s }
@@ -156,15 +177,43 @@ export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json'
       return { p, u, a }
     }
     P = {
-      map: program(MAP_VS, ROUND, ['u_mvp', 'u_focal', 'u_shift', 'u_gain', 'u_h']),
+      map: program(MAP_VS, ROUND, ['u_mvp', 'u_focal', 'u_shift', 'u_gain', 'u_h', 'u_fade', 'u_floor']),
       points: program(PLAIN_VS, ROUND, ['u_mvp', 'u_focal', 'u_h', 'u_alpha']),
       lines: program(PLAIN_VS, FLAT, ['u_mvp', 'u_focal', 'u_h', 'u_alpha']),
     }
-    const scene = buildScene()
-    const buf = (arr) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return b }
-    B = { map: buf(data.dots), floor: buf(scene.floor), marks: buf(scene.marks), stalks: buf(scene.stalks), ring: buf(scene.ring) }
-    N = { map: data.dots.length / data.stride, floor: scene.floor.length / 8, marks: scene.marks.length / 8, stalks: scene.stalks.length / 8, ring: scene.ring.length / 8 }
+    B = {}; N = {}; upload(true)
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  }
+  // (re)fill the buffers for the current map; the floor never changes, so only on a full build
+  function upload(withFloor) {
+    const scene = buildScene(stations, home)
+    const buf = (key, arr) => { if (B[key]) gl.deleteBuffer(B[key]); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); B[key] = b }
+    buf('map', data.dots); N.map = data.dots.length / data.stride
+    for (const k of withFloor ? ['floor', 'marks', 'stalks', 'ring'] : ['marks', 'stalks', 'ring']) { buf(k, scene[k]); N[k] = scene[k].length / 8 }
+  }
+
+  // switching maps (see fadeStep)
+  let fx = { phase: 'idle', fade: 1 }, next = null, request = 0, lastNow = 0
+  function swap() {
+    data = next.data; stations = next.stations; home = next.home; next = null
+    if (P && !gl.isContextLost()) upload(false)
+  }
+  function tickFade(now) {
+    const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0; lastNow = now
+    fx = fadeStep(fx, dt, !!next)
+    if (fx.phase === 'swap') { swap(); fx = { phase: 'in', fade: 0 } }
+  }
+  function show(url, homeXY) {
+    const mine = ++request   // a newer show() wins over a slower earlier one
+    fx = { phase: fx.phase === 'idle' || fx.phase === 'in' ? 'out' : fx.phase, fade: fx.fade }; next = null
+    return fetch(url)
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
+      .then((json) => {
+        if (mine !== request) return
+        next = { data: json, stations: json.markers || STATIONS, home: homeXY || null }
+        if (reduce) { swap(); fx = { phase: 'idle', fade: 1 }; draw() }   // reduced motion: no fade, just the new map
+      })
+      .catch((err) => { if (mine === request) { console.warn('dot map switch failed:', err.message); fx = { phase: 'in', fade: fx.fade } } })   // keep the old map
   }
 
   let t = 0, dpr = 1, W = 0, H = 0
@@ -195,6 +244,7 @@ export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json'
   let first = true
   function draw() {
     if (!P || gl.isContextLost() || !W || !H) return
+    if (!reduce) tickFade(performance.now())
     if (!reduce) {
       if (performance.now() - lastInput > 3000) { tx = Math.sin(t * 0.21) * 0.8; ty = Math.sin(t * 0.15 + 1) * 0.6 }
       px += (tx - px) * 0.05; py += (ty - py) * 0.05
@@ -205,18 +255,19 @@ export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json'
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
     plain(P.points, B.floor, N.floor, gl.POINTS, mvp, focal, floorOpacity(W, H))
-    plain(P.lines, B.stalks, N.stalks, gl.LINES, mvp, focal, 1)
+    plain(P.lines, B.stalks, N.stalks, gl.LINES, mvp, focal, fx.fade)
     // map dots
     const m = P.map; gl.useProgram(m.p); gl.bindBuffer(gl.ARRAY_BUFFER, B.map)
     gl.enableVertexAttribArray(m.a.a_pos); gl.vertexAttribPointer(m.a.a_pos, 2, gl.FLOAT, false, 24, 0)
     gl.enableVertexAttribArray(m.a.a_info); gl.vertexAttribPointer(m.a.a_info, 4, gl.FLOAT, false, 24, 8)
     gl.uniformMatrix4fv(m.u.u_mvp, false, mvp); gl.uniform1f(m.u.u_focal, focal); gl.uniform1f(m.u.u_h, SETTINGS.depth)
+    gl.uniform1f(m.u.u_fade, fx.fade); gl.uniform1f(m.u.u_floor, floorOpacity(W, H))
     gl.uniform1f(m.u.u_shift, (t * SPEED) % (170 * 230)); gl.uniform1f(m.u.u_gain, GAIN)   // a multiple of both train spacings
     gl.drawArrays(gl.POINTS, 0, N.map)
     gl.disableVertexAttribArray(m.a.a_pos); gl.disableVertexAttribArray(m.a.a_info)
     // the home station's ring breathes like the SVG's .glow (4 s, 0.35 to 1)
-    plain(P.lines, B.ring, N.ring, gl.LINES, mvp, focal, reduce ? 0.6 : 0.675 - 0.325 * Math.cos(t * Math.PI / 2))
-    plain(P.points, B.marks, N.marks, gl.POINTS, mvp, focal, 1)
+    plain(P.lines, B.ring, N.ring, gl.LINES, mvp, focal, fx.fade * (reduce ? 0.6 : 0.675 - 0.325 * Math.cos(t * Math.PI / 2)))
+    plain(P.points, B.marks, N.marks, gl.POINTS, mvp, focal, fx.fade)
 
     if (first) { first = false; map.classList.add('gl3d') }   // only now hide the SVG map
   }
@@ -226,6 +277,7 @@ export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json'
   const visible = () => !document.hidden && scrollY < innerHeight
   let last = 0
   function loop(now) {
+    if (!visible()) lastNow = 0   // a fade doesn't jump ahead while nobody can see it
     if (visible() && now - last >= 1000 / FPS_CAP - 1) { last = now; t += 1 / FPS_CAP; draw() }
     requestAnimationFrame(loop)
   }
@@ -242,4 +294,5 @@ export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json'
       if (reduce) { t = 4; draw() } else requestAnimationFrame(loop)
     })
     .catch((err) => { console.warn('dot map 3D off:', err.message); map.classList.remove('gl3d'); canvas.remove() })   // static map stays
+  return { show }
 }

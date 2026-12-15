@@ -2,7 +2,7 @@
 // itself needs a browser and is checked by eye (depth-lab.html).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity } from '../dotmap-motion.js'
+import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep } from '../dotmap-motion.js'
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
 
@@ -57,4 +57,14 @@ test('background dots: 15% on phones (portrait), 7% on desktop like dots-bg.svg'
   assert.equal(floorOpacity(390, 844), 0.15)
   assert.equal(floorOpacity(1440, 900), 0.07)
   assert.equal(floorOpacity(1024, 1366), 0.15)   // a portrait tablet counts as portrait
+})
+
+test('switching maps: fade out, wait for the next map at 0, swap, fade back in', () => {
+  let fx = { phase: 'out', fade: 1 }
+  fx = fadeStep(fx, FADE.out / 2, false); close(fx.fade, 0.5); assert.equal(fx.phase, 'out')
+  fx = fadeStep(fx, 1, false); assert.deepEqual(fx, { phase: 'out', fade: 0 })      // next map not loaded yet: hold at 0
+  fx = fadeStep(fx, 0.04, true); assert.deepEqual(fx, { phase: 'swap', fade: 0 })    // loaded: swap now
+  fx = fadeStep({ phase: 'in', fade: 0 }, FADE.in / 2, false); close(fx.fade, 0.5); assert.equal(fx.phase, 'in')
+  fx = fadeStep(fx, 1, false); assert.deepEqual(fx, { phase: 'idle', fade: 1 })
+  assert.deepEqual(fadeStep({ phase: 'idle', fade: 1 }, 1, true), { phase: 'idle', fade: 1 })   // idle never moves
 })
