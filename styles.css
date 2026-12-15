@@ -171,9 +171,9 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 }
 .home-station .meta { color: var(--muted); font-size: 11px; }
 #home-station-button {
-  /* same type as the "Your station:" label (inherited from .home-station: Jost 11px, caps, 0.14em);
-     only the colour and the underline set it apart */
-  font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--surface-1);
+  /* same font and size as the "Your station:" label (Jost 11px, from .home-station), but normal
+     case with normal spacing (caps-style 0.14em tracking looks gappy on lowercase); cream + underlined */
+  font: inherit; letter-spacing: 0.02em; text-transform: none; color: var(--surface-1);
   text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
   background: none; border: none; padding: 0 0 0 8px; min-height: 44px; cursor: pointer;
 }
