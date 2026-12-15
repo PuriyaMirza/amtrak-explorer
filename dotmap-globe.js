@@ -12,7 +12,8 @@
 import { milesFor, RADIUS_UNITS } from './dotmap-radius.js'
 
 export const EARTH_MI = 3958.8
-const RAD = Math.PI / 180, MI_PER_DEG = EARTH_MI * RAD, SP = 7   // SP: the map's dot spacing, map units
+export const SP = 5   // dot spacing (map units); 5 since 2026-12-15 (55% dots, no floor), was 7 like the flat map
+const RAD = Math.PI / 180, MI_PER_DEG = EARTH_MI * RAD
 // how turning feels (roll lab sliders, picked 2026-12-15): sensitivity 50%, smoothing 0.50, 60 fps
 // while turning (24 at rest, as before); back home 1.6 s after the last touch
 export const GLOBE_FEEL = Object.freeze({ sens: 0.5, smooth: 0.5, fps: 60, homeAfterMs: 1600 })

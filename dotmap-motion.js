@@ -50,9 +50,10 @@ export function fadeStep({ phase, fade }, dt, ready) {
   return { phase, fade }
 }
 
-// The dim background dots ("floor") around the map: 7% like dots-bg.svg on desktop, brighter on
+// The dim background dots ("floor"): OFF since 2026-12-15 (smaller, denser map dots read better alone).
+// Kept as a setting (rim fades to it). Was 7% like dots-bg.svg on desktop, brighter on
 // phones (portrait), where 7% read as almost black. Picked from three previews (10/13/17%) on 2026-12-15 as 15%; lowered to 12% the same day.
-export const FLOOR_OPACITY = { desktop: 0.07, portrait: 0.12 }
+export const FLOOR_OPACITY = { desktop: 0, portrait: 0 }
 export function floorOpacity(W, H) {
   return W < H ? FLOOR_OPACITY.portrait : FLOOR_OPACITY.desktop
 }
@@ -179,7 +180,7 @@ const MAP_VS = `attribute vec2 a_pos; attribute vec4 a_info;
     }
     float a = clamp(pulse * u_gain * u_fade, 0.0, 1.0);
     v_col = vec4(vec3(0.965, 0.953, 0.933) * op * (1.0 - a) + vec3(0.953, 0.839, 0.651) * a, op + a * (1.0 - op));
-    gl_PointSize = max(1.0, mix(2.5, 3.6, a) * u_focal / gl_Position.w);
+    gl_PointSize = max(1.0, mix(1.375, 1.98, a) * u_focal / gl_Position.w);
   }`
 // Everything else: position, premultiplied colour, size in world units (lines ignore size).
 const PLAIN_VS = `attribute vec3 a_pos; attribute vec4 a_col; attribute float a_size;
@@ -220,7 +221,7 @@ const GLOBE_MAP_VS = GLOBE_HEAD + `attribute vec3 a_p; attribute vec4 a_info;
     float a = clamp(pulse * u_gain * u_fade * edge, 0.0, 1.0);
     v_col = vec4(vec3(0.965, 0.953, 0.933) * op * (1.0 - a) + vec3(0.953, 0.839, 0.651) * a, op + a * (1.0 - op));
     gl_Position = at(m.xy, z);
-    gl_PointSize = max(1.0, mix(2.5, 3.6, a) * u_focal / gl_Position.w);
+    gl_PointSize = max(1.0, mix(1.375, 1.98, a) * u_focal / gl_Position.w);
   }`
 // markers, stalks and the home ring: a point on the earth + an offset (map units) and height, a colour
 const GLOBE_PLAIN_VS = GLOBE_HEAD + `attribute vec3 a_p; attribute vec3 a_off; attribute vec4 a_col;

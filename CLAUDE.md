@@ -160,8 +160,8 @@ dot-map layout      the SVG map (the no-WebGL FALLBACK): every layer sits in .do
                     Hidden by .dotmap.gl3d once dotmap-motion.js has drawn
 dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18°, motion 30%, from
                     depth-lab.html; zoom 130%): every dot from dotmap-points.json raised off the dim floor, rail-line
-                    ridges, pulses (20 px/s, 120%), stations on stalks; dim floor dots 7% desktop / 12% portrait
-                    (floorOpacity); camera drifts and follows the
+                    ridges, pulses (20 px/s, 120%), stations on stalks; dim floor dots OFF since 2026-12-15
+                    (floorOpacity 0; map dots 55% size, mix(1.375, 1.98)); camera drifts and follows the
                     pointer. 24 fps cap, static buffers; paused when scrolled past or tab hidden; still
                     frame for reduced motion. No WebGL / no points file = canvas removed, SVG map stays.
                     show(map, home): the bright dots sink to the floor (0.7 s), swap, rise (0.9 s); newest
@@ -180,7 +180,8 @@ dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18
                     the end of the first screen (index.html heroArea(), re-measured once fonts load);
                     laptops unchanged
 dotmap-globe.js     the globe (roll lab, 2026-12-15): globeMap(data, stopId) = every US land dot as a unit
-                    vector (same texture as dotmap-radius.js), built once per circle size (400/600 mi) and
+                    vector (same texture as dotmap-radius.js, but spacing SP = 5, not 7: denser, picked from the
+                    "55% dots, spacing 5" artifact), built once per circle size (400/600 mi) and
                     cached, so a station switch builds nothing; up to 90 gold stations anywhere, rolling in
                     with the land. GLOBE_FEEL {sens 0.5, smooth 0.5, fps 60, homeAfterMs 1600}, picked with
                     the lab sliders. turn/stepToward/follow/flickVelocity/coast pure, tested. Centre kept

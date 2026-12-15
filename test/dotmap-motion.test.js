@@ -53,10 +53,10 @@ test('looking straight down still has a valid view (no NaN from the up vector)',
   assert.ok(m.every(Number.isFinite))
 })
 
-test('background dots: 15% on phones (portrait), 7% on desktop like dots-bg.svg', () => {
-  assert.equal(floorOpacity(390, 844), 0.12)
-  assert.equal(floorOpacity(1440, 900), 0.07)
-  assert.equal(floorOpacity(1024, 1366), 0.12)   // a portrait tablet counts as portrait
+test('background dots: off on every screen since 2026-12-15', () => {
+  assert.equal(floorOpacity(390, 844), 0)
+  assert.equal(floorOpacity(1440, 900), 0)
+  assert.equal(floorOpacity(1024, 1366), 0)
 })
 
 test('switching maps: fade out, wait for the next map at 0, swap, fade back in', () => {
