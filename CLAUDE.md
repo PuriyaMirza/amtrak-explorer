@@ -164,7 +164,12 @@ dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18
                     pointer. 24 fps cap, static buffers; paused when scrolled past or tab hidden; still
                     frame for reduced motion. No WebGL / no points file = canvas removed, SVG map stays.
                     show(map, home): the bright dots sink to the floor (0.7 s), swap, rise (0.9 s); newest
-                    call wins; reduced motion swaps at once. camera()/visibleWidth()/fadeStep() pure, tested
+                    call wins; reduced motion swaps at once. camera()/visibleWidth()/fadeStep() pure, tested.
+                    Zoom/pan (first screen only, never from a button/link/field): phones pinch + two-finger
+                    drag (one finger still scrolls; page pinch-zoom is blocked over the map), laptops trackpad
+                    pinch (ctrl+wheel; Safari gesture events) + mouse drag (two-finger swipe still scrolls).
+                    0.7x-4x, aim stays within 360 units of the station; resets on a map switch.
+                    panView()/zoomView()/unitsPerPixel() pure, tested
 dotmap-radius.js    the map follows "Your station": land + rail lines within 400 mi of it (picked over
                     250/300 and over fixed regions, 2026-12-15), built in the browser (~0.1 s, pure, no
                     libraries): azimuthal equidistant projection (true distance from the station), the same

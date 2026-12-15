@@ -55,16 +55,38 @@ export function visibleWidth(W, H) {
   return W < H ? 940 : W * 1440 / Math.max(W, 1.6 * H)
 }
 
+// The reader's own zoom and pan (two-finger pinch/drag on phones, trackpad pinch and mouse drag on
+// laptops): z multiplies the zoom, x/y move the camera's aim, in world units. Reset on a map switch.
+export const DEFAULT_VIEW = Object.freeze({ z: 1, x: 0, y: 0 })
+export const VIEW_LIMITS = Object.freeze({ zMin: 0.7, zMax: 4, pan: 360 })   // pan: how far the aim may wander from the station
+function clampView({ z, x, y }) {
+  z = Math.min(VIEW_LIMITS.zMax, Math.max(VIEW_LIMITS.zMin, z))
+  const d = Math.hypot(x, y), k = d > VIEW_LIMITS.pan ? VIEW_LIMITS.pan / d : 1
+  return { z, x: x * k, y: y * k }
+}
+// map units per screen pixel at the aim, for this screen and view
+export function unitsPerPixel(W, H, tiltDeg, zoom, view = DEFAULT_VIEW) {
+  const near = W < H ? 1.05 - 0.35 * tiltDeg / 36 : 1.05
+  return visibleWidth(W, H) * near / (zoom * view.z) / W
+}
+// fingers moved by dx, dy px: the map follows them
+export function panView(view, dx, dy, upp) { return clampView({ z: view.z, x: view.x - dx * upp, y: view.y + dy * upp }) }
+// zoom by factor around a point fx, fy px from the screen's centre: that point stays under the fingers
+export function zoomView(view, factor, fx, fy, upp) {
+  const next = clampView({ ...view, z: view.z * factor }), f = next.z / view.z
+  return clampView({ z: next.z, x: view.x + fx * upp * (1 - 1 / f), y: view.y - fy * upp * (1 - 1 / f) })
+}
+
 // Camera for one frame. px, py: pointer (or drift) in -1..1; drift: the slow sway, in radians.
-// Tilt is measured from straight down. Returns eye and target in world units.
-export function camera({ W, H, tiltDeg, motion, zoom = 1, px = 0, py = 0, drift = 0 }) {
+// Tilt is measured from straight down. view: the reader's zoom/pan. Returns eye and target in world units.
+export function camera({ W, H, tiltDeg, motion, zoom = 1, px = 0, py = 0, drift = 0, view = DEFAULT_VIEW }) {
   const asp = W / H, fx = 2 * Math.atan(Math.tan(FOVY / 2) * asp)
   // portrait: come closer as the tilt shrinks the map (the lab's rule)
   const near = W < H ? 1.05 - 0.35 * tiltDeg / 36 : 1.05
-  const dist = (visibleWidth(W, H) / 2) / Math.tan(fx / 2) * near / zoom   // zoom 1.3 = camera 1.3x closer
+  const dist = (visibleWidth(W, H) / 2) / Math.tan(fx / 2) * near / (zoom * view.z)   // zoom 1.3 = camera 1.3x closer
   const yaw = (drift + px * 0.22) * motion
   const pitch = Math.max(0, tiltDeg * Math.PI / 180 + py * 0.14 * motion)
-  const target = [0, -10 - 200 * (zoom - 1), 20]   // zoomed in: aim a little south so the southern stations stay on 16:9 screens
+  const target = [view.x, -10 - 200 * (zoom - 1) + view.y, 20]   // zoomed in: aim a little south so the southern stations stay on 16:9 screens
   const eye = [target[0] + dist * Math.sin(pitch) * Math.sin(yaw),
     target[1] - dist * Math.sin(pitch) * Math.cos(yaw),
     target[2] + dist * Math.cos(pitch)]
@@ -204,6 +226,7 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
   let fx = { phase: 'idle', fade: 1 }, next = null, request = 0, lastNow = 0
   function swap() {
     data = next.data; stations = next.stations; home = next.home; next = null
+    view = DEFAULT_VIEW   // a new map starts from its station (it's invisible at this moment)
     if (P && !gl.isContextLost()) upload(false)
   }
   function tickFade(now) {
@@ -236,6 +259,60 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
   let tx = 0, ty = 0, px = 0, py = 0, lastInput = -1e9
   addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; lastInput = performance.now() }, { passive: true })
 
+  // ---- zoom and pan: two fingers on phones (one finger still scrolls the page), trackpad pinch
+  // (ctrl+wheel; Safari: gesture events) and mouse drag on laptops (a two-finger swipe still scrolls).
+  // Only on the first screen, and never starting on a button, link or field.
+  let view = DEFAULT_VIEW
+  const upp = () => unitsPerPixel(W, H, SETTINGS.tiltDeg, SETTINGS.zoom, view)
+  const onMap = (x, y, target) => scrollY < innerHeight && y < innerHeight - scrollY &&
+    !(target instanceof Element && target.closest('button, a, input, select, textarea, label, summary, [role="button"], .home-station'))
+  const changed = () => { lastInput = performance.now(); if (reduce) draw() }
+  const fromCentre = (x, y) => [x - innerWidth / 2, y - innerHeight / 2]
+  // two fingers: everything is measured from where the gesture started, so it can't drift
+  let pinch = null
+  const two = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1 })
+  addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2) { pinch = null; return }
+    const g = two(e.touches)
+    if (onMap(g.x, g.y, e.target)) pinch = { ...g, view, upp: upp() }
+  }, { passive: true })
+  addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length !== 2) return
+    e.preventDefault()   // the map, not the page, zooms
+    const g = two(e.touches), [fx, fy] = fromCentre(pinch.x, pinch.y)
+    const zoomed = zoomView(pinch.view, g.d / pinch.d, fx, fy, pinch.upp)
+    view = panView(zoomed, g.x - pinch.x, g.y - pinch.y, pinch.upp * pinch.view.z / zoomed.z); changed()
+  }, { passive: false })
+  addEventListener('touchend', (e) => { if (e.touches.length < 2) pinch = null }, { passive: true })
+  addEventListener('touchcancel', () => { pinch = null }, { passive: true })
+  // trackpad pinch: Chrome, Edge and Firefox send ctrl+wheel
+  addEventListener('wheel', (e) => {
+    if (!e.ctrlKey || !onMap(e.clientX, e.clientY, e.target)) return
+    e.preventDefault()
+    view = zoomView(view, Math.exp(-e.deltaY * 0.01), ...fromCentre(e.clientX, e.clientY), upp()); changed()
+  }, { passive: false })
+  // Safari: gesture events (trackpad pinch on a Mac; on iPhone the touch handlers above do the work)
+  let gScale = 1
+  addEventListener('gesturestart', (e) => { if (pinch || onMap(e.clientX, e.clientY, e.target)) { e.preventDefault(); gScale = 1 } })
+  addEventListener('gesturechange', (e) => {
+    if (!onMap(e.clientX, e.clientY, e.target)) return
+    e.preventDefault()
+    if (pinch) return
+    view = zoomView(view, e.scale / gScale, ...fromCentre(e.clientX, e.clientY), upp()); gScale = e.scale; changed()
+  })
+  // mouse drag pans
+  let drag = null
+  addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || !onMap(e.clientX, e.clientY, e.target)) return
+    e.preventDefault()   // no text selection while dragging
+    drag = { x: e.clientX, y: e.clientY }; document.documentElement.classList.add('dotmap-dragging')
+  })
+  addEventListener('mousemove', (e) => {
+    if (!drag) return
+    view = panView(view, e.clientX - drag.x, e.clientY - drag.y, upp()); drag = { x: e.clientX, y: e.clientY }; changed()
+  })
+  addEventListener('mouseup', () => { drag = null; document.documentElement.classList.remove('dotmap-dragging') })
+
   function plain(prog, b, n, mode, mvp, focal, alpha) {
     gl.useProgram(prog.p); gl.bindBuffer(gl.ARRAY_BUFFER, b)
     const { a_pos, a_col, a_size } = prog.a
@@ -256,7 +333,7 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
       if (performance.now() - lastInput > 3000) { tx = Math.sin(t * 0.21) * 0.8; ty = Math.sin(t * 0.15 + 1) * 0.6 }
       px += (tx - px) * 0.05; py += (ty - py) * 0.05
     } else { px = 0.4; py = 0.3 }
-    const cam = camera({ W, H, ...SETTINGS, px, py, drift: reduce ? 0.12 : Math.sin(t * 0.05) * 0.1 })
+    const cam = camera({ W, H, ...SETTINGS, px, py, drift: reduce ? 0.12 : Math.sin(t * 0.05) * 0.1, view })
     const mvp = viewMatrix(cam), focal = (canvas.height / 2) / Math.tan(FOVY / 2)
 
     gl.viewport(0, 0, canvas.width, canvas.height)

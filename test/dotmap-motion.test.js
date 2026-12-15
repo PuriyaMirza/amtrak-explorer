@@ -2,7 +2,7 @@
 // itself needs a browser and is checked by eye (depth-lab.html).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep } from '../dotmap-motion.js'
+import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, DEFAULT_VIEW, VIEW_LIMITS, unitsPerPixel, panView, zoomView } from '../dotmap-motion.js'
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
 
@@ -67,4 +67,22 @@ test('switching maps: fade out, wait for the next map at 0, swap, fade back in',
   fx = fadeStep({ phase: 'in', fade: 0 }, FADE.in / 2, false); close(fx.fade, 0.5); assert.equal(fx.phase, 'in')
   fx = fadeStep(fx, 1, false); assert.deepEqual(fx, { phase: 'idle', fade: 1 })
   assert.deepEqual(fadeStep({ phase: 'idle', fade: 1 }, 1, true), { phase: 'idle', fade: 1 })   // idle never moves
+})
+
+test('zoom and pan: the map follows the fingers, the pinch point stays put, limits hold', () => {
+  const W = 390, H = 844, upp = unitsPerPixel(W, H, SETTINGS.tiltDeg, SETTINGS.zoom)
+  // drag 100 px right and down: the aim moves left and north by 100 px worth of map
+  const p = panView(DEFAULT_VIEW, 100, 100, upp)
+  close(p.x, -100 * upp); close(p.y, 100 * upp); assert.equal(p.z, 1)
+  // pinch to 2x at 50 px right of centre: the map point there stays under the fingers
+  const z = zoomView(DEFAULT_VIEW, 2, 50, 0, upp), before = 50 * upp, after = z.x + 50 * upp / 2
+  assert.equal(z.z, 2); close(after, before)
+  // limits
+  assert.equal(zoomView(DEFAULT_VIEW, 100, 0, 0, upp).z, VIEW_LIMITS.zMax)
+  assert.equal(zoomView(DEFAULT_VIEW, 0.01, 0, 0, upp).z, VIEW_LIMITS.zMin)
+  const far = panView(DEFAULT_VIEW, 1e6, 0, upp); close(Math.hypot(far.x, far.y), VIEW_LIMITS.pan)
+  // the camera honours the view: 2x zoom halves the distance, pan moves the aim
+  const c1 = camera({ W, H, ...SETTINGS }), c2 = camera({ W, H, ...SETTINGS, view: { z: 2, x: 30, y: -20 } })
+  close(c2.dist, c1.dist / 2); close(c2.target[0], 30); close(c2.target[1], c1.target[1] - 20)
+  assert.deepEqual(camera({ W, H, ...SETTINGS, view: DEFAULT_VIEW }), c1)   // the default view changes nothing
 })
