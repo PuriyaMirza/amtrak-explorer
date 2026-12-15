@@ -57,18 +57,28 @@ export function visibleWidth(W, H) {
 
 // Camera for one frame. px, py: pointer (or drift) in -1..1; drift: the slow sway, in radians.
 // Tilt is measured from straight down. Returns eye and target in world units.
-export function camera({ W, H, tiltDeg, motion, zoom = 1, px = 0, py = 0, drift = 0 }) {
+export function camera({ W, H, tiltDeg, motion, zoom = 1, px = 0, py = 0, drift = 0, focusX = 0 }) {
   const asp = W / H, fx = 2 * Math.atan(Math.tan(FOVY / 2) * asp)
   // portrait: come closer as the tilt shrinks the map (the lab's rule)
   const near = W < H ? 1.05 - 0.35 * tiltDeg / 36 : 1.05
   const dist = (visibleWidth(W, H) / 2) / Math.tan(fx / 2) * near / zoom   // zoom 1.3 = camera 1.3x closer
   const yaw = (drift + px * 0.22) * motion
   const pitch = Math.max(0, tiltDeg * Math.PI / 180 + py * 0.14 * motion)
-  const target = [0, -10 - 200 * (zoom - 1), 20]   // zoomed in: aim a little south so the southern stations stay on 16:9 screens
+  const target = [focusX, -10 - 200 * (zoom - 1), 20]   // zoomed in: aim a little south so the southern stations stay on 16:9 screens
   const eye = [target[0] + dist * Math.sin(pitch) * Math.sin(yaw),
     target[1] - dist * Math.sin(pitch) * Math.cos(yaw),
     target[2] + dist * Math.cos(pitch)]
   return { eye, target, yaw, dist, asp }
+}
+
+// Phones (portrait) see only the middle of the 1440-wide map (about 310 units each side at zoom
+// 130%). When the home station sits further than 180 units from the middle (New Orleans or El Paso
+// on the Texas map, Pittsburgh on the Northeast), aim the camera sideways so it lands within ~60% of
+// the half-screen. New York Penn (16 units off) stays at 0, exactly as before.
+export function focusX(home, W, H) {
+  if (!home || W >= H) return 0
+  const dx = home[0] - 720, over = Math.abs(dx) - 180
+  return over > 0 ? Math.sign(dx) * Math.min(over, 400) : 0
 }
 
 // --- small matrix helpers (column-major, as WebGL wants) ---
@@ -158,15 +168,17 @@ function buildScene(stations, home) {
 }
 
 // canvas: the full-screen canvas in .dotmap; map: the .dotmap element (gets .gl3d once drawn).
-// Returns { show(url, home) }: fade to the map at url (dotmap-points.json format; area files add
-// markers), with the home ring at home ([x, y] or null). Not available without WebGL: returns null.
-export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json') {
+// pointsUrl, homeXY: the first map and where its home ring goes (null: no ring).
+// Returns { show(url, home), setHome(home) }: fade to the map at url (dotmap-points.json format;
+// area files add markers) with the ring at home ([x, y] or null), or move the ring on the same
+// map. Without WebGL: returns null and the SVG map stays.
+export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json', homeXY = HOME) {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: true })
   if (!gl) { canvas.remove(); return null }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   let data = null, P = null, B = null, N = null
-  let stations = STATIONS, home = HOME
+  let stations = STATIONS, home = homeXY
   function build() {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s)
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s }
@@ -191,6 +203,9 @@ export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json'
     buf('map', data.dots); N.map = data.dots.length / data.stride
     for (const k of withFloor ? ['floor', 'marks', 'stalks', 'ring'] : ['marks', 'stalks', 'ring']) { buf(k, scene[k]); N[k] = scene[k].length / 8 }
   }
+
+  // the home ring moves without a fade (same map, another station; or null: none on this map)
+  function setHome(homeXY) { home = homeXY || null; if (P && !gl.isContextLost()) upload(false); draw() }
 
   // switching maps (see fadeStep)
   let fx = { phase: 'idle', fade: 1 }, next = null, request = 0, lastNow = 0
@@ -241,7 +256,7 @@ export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json'
     for (const a of [a_pos, a_col, a_size]) if (a >= 0) gl.disableVertexAttribArray(a)
   }
 
-  let first = true
+  let first = true, camX = 0
   function draw() {
     if (!P || gl.isContextLost() || !W || !H) return
     if (!reduce) tickFade(performance.now())
@@ -249,7 +264,8 @@ export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json'
       if (performance.now() - lastInput > 3000) { tx = Math.sin(t * 0.21) * 0.8; ty = Math.sin(t * 0.15 + 1) * 0.6 }
       px += (tx - px) * 0.05; py += (ty - py) * 0.05
     } else { px = 0.4; py = 0.3 }
-    const cam = camera({ W, H, ...SETTINGS, px, py, drift: reduce ? 0.12 : Math.sin(t * 0.05) * 0.1 })
+    const goal = focusX(home, W, H); camX += reduce || first ? goal - camX : (goal - camX) * 0.06   // ease sideways
+    const cam = camera({ W, H, ...SETTINGS, px, py, focusX: camX, drift: reduce ? 0.12 : Math.sin(t * 0.05) * 0.1 })
     const mvp = viewMatrix(cam), focal = (canvas.height / 2) / Math.tan(FOVY / 2)
 
     gl.viewport(0, 0, canvas.width, canvas.height)
@@ -289,10 +305,10 @@ export function startDotmapMotion(canvas, map, pointsUrl = '/dotmap-points.json'
   fetch(pointsUrl)
     .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
     .then((json) => {
-      data = json; build(); resize()
+      data = json; if (json.markers) stations = json.markers; build(); resize()
       addEventListener('resize', resize)
       if (reduce) { t = 4; draw() } else requestAnimationFrame(loop)
     })
     .catch((err) => { console.warn('dot map 3D off:', err.message); map.classList.remove('gl3d'); canvas.remove() })   // static map stays
-  return { show }
+  return { show, setHome }
 }

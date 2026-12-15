@@ -134,7 +134,7 @@
 
   <script type="module">
     import { startDotmapMotion } from './dotmap-motion.js'
-    startDotmapMotion(document.getElementById('dotmap-motion'), document.querySelector('.dotmap'))
+    import { areaFor, AREA_URLS, DEFAULT_AREA } from './dotmap-areas.js'
     import { logEvent, deviceId, sessionId } from './events.js'
     import { formatToolCall } from './tool-labels.js'
     import { loadHomeStation, saveHomeStation, stationFromSearchRow } from './home-station.js'
@@ -150,6 +150,31 @@
 
     let homeStation = loadHomeStation(localStorage)
     homeButton.textContent = homeStation.name
+
+    // The first-screen map follows the home station: the Northeast, or one of the area maps
+    // (dotmap-areas.js). The index (~12 KB) comes first so a California home opens on California;
+    // the SVG Northeast shows meanwhile, and stays if the index or WebGL is missing.
+    let dotmap = null, dotmapArea = DEFAULT_AREA, areaIndex = null
+    const dotmapReady = fetch('/dotmap-areas/index.json')
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((index) => {
+        areaIndex = index
+        const at = areaFor(areaIndex, homeStation.stop_id)
+        if (at) dotmapArea = at.area
+        // no index: the Northeast as before (its default ring is New York Penn's, so only for NYP)
+        const home = at ? at.home : (!areaIndex && homeStation.stop_id === 'NYP' ? undefined : null)
+        dotmap = startDotmapMotion(document.getElementById('dotmap-motion'), document.querySelector('.dotmap'),
+          AREA_URLS[dotmapArea], home)
+      })
+    function followHome() {
+      dotmapReady.then(() => {
+        if (!dotmap) return
+        const at = areaFor(areaIndex, homeStation.stop_id)
+        if (!at) dotmap.setHome(null)                                   // no area: keep this map, no ring
+        else if (at.area === dotmapArea) dotmap.setHome(at.home)        // same map: move the ring
+        else { dotmapArea = at.area; dotmap.show(at.url, at.home) }     // another area: fade across
+      })
+    }
 
     function setPickerOpen(open) {
       homePicker.hidden = !open
@@ -185,6 +210,7 @@
           homeStation = saveHomeStation(localStorage, stationFromSearchRow(row))
           homeButton.textContent = homeStation.name
           stationMap?.setHome(homeStation.stop_id)
+          followHome()
           finder?.refresh()
           setPickerOpen(false)
           homeButton.focus()
