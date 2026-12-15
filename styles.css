@@ -59,10 +59,14 @@ a:hover { color: #d9b98a; }
 h1 { margin: 0; font-family: var(--serif); font-size: clamp(44px, 6vw, 88px); font-weight: 400; line-height: 1.02; color: #f6f3ee; }
 .lede { margin: 24px 0 0; max-width: 380px; font-size: 16px; line-height: 1.6; color: #c9c3b8; }
 
-/* Below the fold: the modules on a solid ground, so they read cleanly over the map. */
+/* Below the fold: the modules on a frosted ground (80% + a soft blur, 2026-12-15), so the map
+   still shows faintly behind them while the text reads cleanly. No backdrop-filter: solid, as before. */
 .sheet {
   position: relative; z-index: 1; min-height: 60vh;
   padding: 64px 16px 48px; background: #191a18; border-top: 1px solid var(--accent-2);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sheet { background: rgba(25, 26, 24, 0.8); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 }
 .sheet-inner { max-width: 720px; margin: 0 auto; }
 
