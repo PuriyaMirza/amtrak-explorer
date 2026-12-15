@@ -166,17 +166,28 @@ dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18
                     frame for reduced motion. No WebGL / no points file = canvas removed, SVG map stays.
                     show(map, home): the bright dots sink to the floor (0.7 s), swap, rise (0.9 s); newest
                     call wins; reduced motion swaps at once. camera()/visibleWidth()/fadeStep() pure, tested.
-                    Zoom/pan (first screen only, never from a button/link/field): phones pinch + two-finger
-                    drag (one finger still scrolls; page pinch-zoom is blocked over the map), laptops trackpad
-                    pinch (ctrl+wheel; Safari gesture events) + mouse drag (two-finger swipe still scrolls).
-                    0.7x-4x, aim stays within 360 units of the station; resets on a map switch.
-                    panView()/zoomView()/unitsPerPixel() pure, tested
+                    Pan (first screen only, never from a button/link/field): phones two-finger drag (one
+                    finger still scrolls; page pinch-zoom is blocked while two fingers are on the map),
+                    laptops mouse drag (two-finger swipe still scrolls). Aim stays within 360 units of the
+                    station; resets on a map switch. NO zoom since 2026-12-15 (removed with the globe;
+                    trackpad pinch is the browser's again; zoomView() kept, unused). panView()/unitsPerPixel() pure, tested.
+                    Globe maps (the page's, 2026-12-15): the same gestures' drag TURNS the earth under the
+                    still circle instead of panning; flick coasts ~1 s,
+                    then 1.6 s after the last touch it glides home. 60 fps while turning, 24 at rest; time
+                    is real time (dt). Flat maps (dotmap-points.json fallback) pan as before
+dotmap-globe.js     the globe (roll lab, 2026-12-15): globeMap(data, stopId) = every US land dot as a unit
+                    vector (same texture as dotmap-radius.js), built once per circle size (400/600 mi) and
+                    cached, so a station switch builds nothing; up to 90 gold stations anywhere, rolling in
+                    with the land. GLOBE_FEEL {sens 0.5, smooth 0.5, fps 60, homeAfterMs 1600}, picked with
+                    the lab sliders. turn/stepToward/follow/flickVelocity/coast pure, tested. Centre kept
+                    in North America (CENTRE_LIMITS). Unknown stop_id → null, as dotmap-radius.js
 dotmap-radius.js    the map follows "Your station": land + rail lines within 400 mi of it (picked over
                     250/300 and over fixed regions, 2026-12-15; 600 mi for FL, WA, OR stations,
                     RADIUS_BY_STATE / milesFor), built in the browser (~0.1 s, pure, no
                     libraries): azimuthal equidistant projection (true distance from the station), the same
                     hex grid/texture as generate.mjs, row-by-row land test, rim fades to the floor, gold =
-                    up to 6 busiest stations inside. Unknown stop_id → null (Object.hasOwn) → map kept, no
+                    up to 6 busiest stations inside. radiusMap() is no longer used by the page (dotmap-globe.js
+                    replaced it, 2026-12-15); milesFor/parseRadiusData/loadRadiusData still are. Unknown stop_id → null (Object.hasOwn) → map kept, no
                     ring. Data in dotmap-radius/: land.json (scripts/dotmap/radius-land.mjs, us-atlas),
                     routes.json + stations.txt ("id,lat,lon,state" from Neon; state from station_regions).
                     Files missing → the Northeast map as before

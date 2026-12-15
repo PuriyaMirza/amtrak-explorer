@@ -133,8 +133,9 @@
   </main>
 
   <script type="module">
-    import { startDotmapMotion, floorOpacity } from './dotmap-motion.js'
-    import { loadRadiusData, radiusMap } from './dotmap-radius.js'
+    import { startDotmapMotion } from './dotmap-motion.js'
+    import { loadRadiusData } from './dotmap-radius.js'
+    import { globeMap } from './dotmap-globe.js'
     import { logEvent, deviceId, sessionId } from './events.js'
     import { formatToolCall } from './tool-labels.js'
     import { loadHomeStation, saveHomeStation, stationFromSearchRow } from './home-station.js'
@@ -151,11 +152,12 @@
     let homeStation = loadHomeStation(localStorage)
     homeButton.textContent = homeStation.name
 
-    // The first-screen map follows the home station: everything within 400 miles of it, built
-    // here (dotmap-radius.js, ~0.1 s) from three small files fetched once. The SVG Northeast shows
-    // meanwhile; if the files or WebGL are missing, the Northeast map stays as before.
+    // The first-screen map follows the home station: a circle of 400 miles (600 in FL, WA, OR)
+    // around it, on a globe you can turn (dotmap-globe.js: the whole country's dots, built once per
+    // circle size from three small files fetched once). The SVG Northeast shows meanwhile; if the
+    // files or WebGL are missing, the Northeast map stays as before.
     let dotmap = null, radiusData = null
-    const radiusFor = (stopId) => radiusData && radiusMap(radiusData, stopId, { floor: floorOpacity(innerWidth, innerHeight) })
+    const radiusFor = (stopId) => radiusData && globeMap(radiusData, stopId)
     const dotmapReady = loadRadiusData().then((d) => { radiusData = d }, () => {})
       .then(() => {
         const m = radiusFor(homeStation.stop_id)
