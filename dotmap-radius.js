@@ -1,5 +1,5 @@
 // The first-screen dot map around the home station: every bit of US land and rail line within
-// RADIUS_MILES (400, picked from 250/300/400 mockups on 2026-12-15), built in the browser when the
+// RADIUS_MILES (400, picked from 250/300/400 mockups on 2026-12-15; 600 in RADIUS_BY_STATE), built in the browser when the
 // station is chosen (~0.1 s). Same hex grid, look and output as scripts/dotmap's dotmap-points.json
 // (+ markers and home), so dotmap-motion.js draws it unchanged.
 //
@@ -7,12 +7,15 @@
 // Data (dotmap-radius/, fetched once by loadRadiusData):
 //   land.json     US outline rings [lon, lat, lon, lat, ...]  (scripts/dotmap/radius-land.mjs, us-atlas)
 //   routes.json   { "<route_id> <name>": [[stop_id, lat, lon], ...] } each route's longest trip (Neon)
-//   stations.txt  "stop_id,lat,lon;..." every train station (Neon)
+//   stations.txt  "stop_id,lat,lon,state;..." every train station (Neon; state from station_regions,
+//                 + 10 short-named stations it lacks, e.g. Tampa, Salem, Reno, filled in by hand)
 //
 // Guard: the stop_id is only a lookup key (Object.hasOwn, so "__proto__" finds nothing); an unknown
 // one returns null. Nothing here reaches a prompt.
 
 export const RADIUS_MILES = 400
+// wider circles where stations are few and far apart (2026-12-15): Florida, Washington, Oregon
+export const RADIUS_BY_STATE = Object.freeze({ FL: 600, WA: 600, OR: 600 })
 export const CENTER = [720, 500]   // where the station sits in the 1440x900 map frame
 export const RADIUS_UNITS = 300    // the circle's radius in map units, whatever the miles
 const SP = 7, ROW = SP * 0.866, MILE_KM = 1.609344, EARTH_KM = 6371
@@ -31,14 +34,20 @@ export function azimuthalEquidistant([lon0, lat0], scale, [cx, cy]) {
 
 // files -> the parsed data radiusMap needs
 export function parseRadiusData(land, routes, stationsTxt) {
-  const stations = Object.create(null)
+  const stations = Object.create(null), states = Object.create(null)
   for (const s of String(stationsTxt).trim().split(';')) {
-    const [id, lat, lon] = s.split(',')
-    if (id && Number.isFinite(+lat) && Number.isFinite(+lon)) stations[id] = [+lon, +lat]
+    const [id, lat, lon, state] = s.split(',')
+    if (id && Number.isFinite(+lat) && Number.isFinite(+lon)) { stations[id] = [+lon, +lat]; if (state) states[id] = state }
   }
   const routeCount = Object.create(null)
   for (const seq of Object.values(routes)) for (const id of new Set(seq.map((s) => s[0]))) routeCount[id] = (routeCount[id] || 0) + 1
-  return { land, routes, stations, routeCount }
+  return { land, routes, stations, states, routeCount }
+}
+
+// how far the circle reaches for this station: 600 mi in Florida, Washington and Oregon, else 400
+export function milesFor(data, stopId) {
+  const state = data.states && typeof stopId === 'string' && Object.hasOwn(data.states, stopId) ? data.states[stopId] : null
+  return state && Object.hasOwn(RADIUS_BY_STATE, state) ? RADIUS_BY_STATE[state] : RADIUS_MILES
 }
 
 let loading = null
@@ -81,7 +90,7 @@ function landRows(land, proj, j0, j1) {
 
 // -> { stride, lineLen, dots, markers, home } (dotmap-points.json + markers + home), or null for an
 // unknown station. floor: the dim floor's opacity (the rim fades to it).
-export function radiusMap(data, stopId, { miles = RADIUS_MILES, floor = 0.07 } = {}) {
+export function radiusMap(data, stopId, { miles = milesFor(data, stopId), floor = 0.07 } = {}) {
   const { land, routes, stations, routeCount } = data
   if (typeof stopId !== 'string' || !Object.hasOwn(stations, stopId)) return null
   const proj = azimuthalEquidistant(stations[stopId], EARTH_KM * RADIUS_UNITS / (miles * MILE_KM), CENTER)

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { azimuthalEquidistant, parseRadiusData, radiusMap, CENTER, RADIUS_UNITS, RADIUS_MILES } from '../dotmap-radius.js'
+import { azimuthalEquidistant, parseRadiusData, radiusMap, milesFor, CENTER, RADIUS_UNITS, RADIUS_MILES } from '../dotmap-radius.js'
 import { SETTINGS, camera, viewMatrix, project } from '../dotmap-motion.js'
 
 const read = (f) => fs.readFileSync(new URL('../dotmap-radius/' + f, import.meta.url), 'utf8')
@@ -58,4 +58,15 @@ test('the station sits well inside the screen on a phone and a desktop', () => {
     const [sx, sy] = project(viewMatrix(camera({ W, H, ...SETTINGS })), CENTER[0], CENTER[1], 30)
     assert.ok(Math.abs(sx) < 0.3 && Math.abs(sy) < 0.6, `${W}x${H}: ${sx}, ${sy}`)
   }
+})
+
+test('Florida, Washington and Oregon stations reach 600 miles; everywhere else 400', () => {
+  for (const id of ['MIA', 'TPA', 'JAX', 'SEA', 'SPK', 'PDX', 'SLM', 'EUG']) assert.equal(milesFor(data, id), 600, id)
+  for (const id of ['NYP', 'NOL', 'CHI', 'DEN', 'EMY', 'SAV']) assert.equal(milesFor(data, id), 400, id)
+  for (const id of ['NOPE', '__proto__', null]) assert.equal(milesFor(data, id), 400)
+  // 600 mi from Miami takes in Jacksonville (~325 mi) well inside; at 400 it would sit nearer the rim
+  const far = (m, id) => { const p = azimuthalEquidistant(data.stations.MIA, 6371 * RADIUS_UNITS / (m * 1.609344), CENTER)(data.stations[id]); return Math.hypot(p[0] - CENTER[0], p[1] - CENTER[1]) / RADIUS_UNITS }
+  assert.ok(far(600, 'JAX') < 0.6 && far(400, 'JAX') > 0.75)
+  // and the map builds at that size
+  assert.ok(radiusMap(data, 'MIA').markers.length >= 1)
 })
