@@ -159,7 +159,7 @@ dot-map layout      the SVG map (the no-WebGL FALLBACK): every layer sits in .do
                     Hidden by .dotmap.gl3d once dotmap-motion.js has drawn
 dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18°, motion 30%, from
                     depth-lab.html; zoom 130%): every dot from dotmap-points.json raised off the dim floor, rail-line
-                    ridges, pulses (20 px/s, 120%), stations on stalks; dim floor dots 7% desktop / 15% portrait
+                    ridges, pulses (20 px/s, 120%), stations on stalks; dim floor dots 7% desktop / 12% portrait
                     (floorOpacity); camera drifts and follows the
                     pointer. 24 fps cap, static buffers; paused when scrolled past or tab hidden; still
                     frame for reduced motion. No WebGL / no points file = canvas removed, SVG map stays.

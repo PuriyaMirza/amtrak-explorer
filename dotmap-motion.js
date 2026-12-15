@@ -43,8 +43,8 @@ export function fadeStep({ phase, fade }, dt, ready) {
 }
 
 // The dim background dots ("floor") around the map: 7% like dots-bg.svg on desktop, brighter on
-// phones (portrait), where 7% read as almost black. Picked from three previews (10/13/17%) on 2026-12-15.
-export const FLOOR_OPACITY = { desktop: 0.07, portrait: 0.15 }
+// phones (portrait), where 7% read as almost black. Picked from three previews (10/13/17%) on 2026-12-15 as 15%; lowered to 12% the same day.
+export const FLOOR_OPACITY = { desktop: 0.07, portrait: 0.12 }
 export function floorOpacity(W, H) {
   return W < H ? FLOOR_OPACITY.portrait : FLOOR_OPACITY.desktop
 }
