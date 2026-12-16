@@ -71,6 +71,9 @@ test those on the deployed site, or use `vercel dev`.
 ### Files
 ```
 index.html          search UI + natural-language ask UI + "Your station" picker; no DB client
+                    + a see-through search bar along the bottom tenth of the first screen (#hero-q, 2026-12-16):
+                    the same station & route search as card 01 (wireSearch(box, list) serves both), results
+                    open upward over the map; a station click opens card 01's destination header
 search.js           searchTrains(sql, {query, limit, nicknames}) — SINGLE SOURCE OF TRUTH. nicknames
                     (on for /api/search, off for the ask box's search_trains): also match our display
                     names + STATION_ALIASES ("New York", "NYC", "Back Bay", "DC"; extraStationIds,
