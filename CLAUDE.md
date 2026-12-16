@@ -75,6 +75,10 @@ search.js           searchTrains(sql, {query, limit, nicknames}) — SINGLE SOUR
                     (on for /api/search, off for the ask box's search_trains): also match our display
                     names + STATION_ALIASES ("New York", "NYC", "Back Bay", "DC"; extraStationIds,
                     2026-12-16). Rows carry name (our display name) beside the feed's stop_name
+station-cities.js   STATION_CITIES: the town(s) each of the 535 train stations is in (feed name cleaned, checked
+                    against GeoNames; 46 by hand) + NEARBY_CITIES ("San Francisco" → Emeryville, Oakland...).
+                    search.js matches typed text against them in JS (nicknames on only); "saint"/"st",
+                    "mount"/"mt", dots and apostrophes ignored. Hand-kept data; add a town here, not in SQL
 schedule.js         findDirectTrains(sql, {from, to, date|weekday, departAfter,
                     departBefore, route, limit}) — direct trains, times, durations.
                     Plain data, no prompt text, so a browse endpoint can reuse it.

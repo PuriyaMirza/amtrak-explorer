@@ -4,13 +4,18 @@
 // so the same function works from any caller that can supply a client.
 import { STATION_NAMES, stationName } from './home-station.js'
 import { STATION_ALIASES } from './schedule.js'
+import { STATION_CITIES, NEARBY_CITIES } from './station-cities.js'
 
-const normalize = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+// Lower case, no dots or apostrophes ("St. Louis" = "st louis", "Lee's" = "lees"), and "saint" and
+// "mount" read as "st" and "mt", so either spelling finds the town.
+export const normalize = (text) => String(text).toLowerCase().replace(/['\u2019.]/g, '')
+  .replace(/[^a-z0-9]+/g, ' ').replace(/\bsaint\b/g, 'st').replace(/\bmount\b/g, 'mt').trim()
 
 // Stations the feed's own name wouldn't find (2026-12-16): the feed calls NYP "Ny Moynihan Train
 // Hall At Penn Station" and all three Boston stations "Boston", so "New York", "Back Bay" or "NYC"
 // found nothing. A station is added when what was typed is part of OUR display name
-// (STATION_NAMES) or of a nickname (STATION_ALIASES). Plain JS over our own fixed lists: the typed
+// (STATION_NAMES), of a nickname (STATION_ALIASES) or of the station's town (STATION_CITIES,
+// NEARBY_CITIES). Plain JS over our own fixed lists: the typed
 // text is only compared, never put into SQL text.
 export function extraStationIds(query) {
   const q = normalize(query)
@@ -18,6 +23,9 @@ export function extraStationIds(query) {
   const ids = new Set()
   for (const [id, name] of Object.entries(STATION_NAMES)) if (normalize(name).includes(q)) ids.add(id)
   for (const [key, { id }] of Object.entries(STATION_ALIASES)) if (key.includes(q)) ids.add(id)
+  // the town each station is in (station-cities.js), and big cities served from the next town
+  for (const [id, towns] of Object.entries(STATION_CITIES)) if (towns.some((t) => normalize(t).includes(q))) ids.add(id)
+  for (const [city, list] of Object.entries(NEARBY_CITIES)) if (normalize(city).includes(q)) list.forEach((id) => ids.add(id))
   return [...ids].sort()
 }
 

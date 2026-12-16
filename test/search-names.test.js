@@ -42,3 +42,30 @@ test('the ask box (no nicknames) gets no extra stations, so its eval results sti
   await searchTrains(sql, { query: 'New York' })
   assert.ok(calls[0].some((v) => Array.isArray(v) && v.length === 0))
 })
+
+// City search (2026-12-16): every station has the town it is in, so typing a town finds it.
+import { STATION_CITIES, NEARBY_CITIES } from '../station-cities.js'
+
+test('typing a city finds every station in it', () => {
+  assert.deepEqual(extraStationIds('Boston'), ['BBY', 'BON', 'BOS', 'RTE'])   // RTE: Route 128, nearby
+  assert.deepEqual(extraStationIds('Portland'), ['PDX', 'POR'])               // Oregon and Maine
+  assert.deepEqual(extraStationIds('San Francisco'), ['BKY', 'EMY', 'OAC', 'OKJ', 'RIC'])   // no station of its own
+  assert.deepEqual(extraStationIds('Albany'), ['ALB', 'ALY'])                 // ALB's name hides Albany NY
+  assert.deepEqual(extraStationIds('Rensselaer'), ['ALB', 'REN'])
+})
+
+test('St./Saint, Mount/Mt. and apostrophes are spelled either way', () => {
+  assert.deepEqual(extraStationIds('saint cloud'), ['SCD'])
+  assert.deepEqual(extraStationIds('St. Cloud'), ['SCD'])
+  assert.deepEqual(extraStationIds('mt pleasant'), ['MTP'])
+  assert.deepEqual(extraStationIds('lees summit'), ['LEE'])
+})
+
+test('every station has at least one town, and nearby lists name real stations', () => {
+  assert.equal(Object.keys(STATION_CITIES).length, 535)
+  for (const [id, towns] of Object.entries(STATION_CITIES)) {
+    assert.ok(towns.length > 0 && towns.every((t) => typeof t === 'string' && t.trim()), id)
+    assert.ok(!/amtrak|station\b/i.test(towns.join(' ')), id)
+  }
+  for (const list of Object.values(NEARBY_CITIES)) for (const id of list) assert.ok(id in STATION_CITIES, id)
+})
