@@ -55,7 +55,7 @@ export function buildAskMetadata({ result, error, latencyMs }) {
 // a failure is printed to the server log and otherwise ignored.
 export async function logAsk(
   sql,
-  { question, deviceId, sessionId, result, error, latencyMs },
+  { question, deviceId, sessionId, result, error, latencyMs, env, test },
   { timeoutMs = LOG_TIMEOUT_MS } = {},
 ) {
   let timer
@@ -66,7 +66,7 @@ export async function logAsk(
       session_id: sessionId || UNKNOWN_ID,
       query_text: question,
       metadata: buildAskMetadata({ result, error, latencyMs }),
-    })
+    }, { env, test })
     // Race the insert against a timer. If the timer wins we give up waiting;
     // the insert may still finish in the background, so swallow its failure too.
     insert.catch(() => {})

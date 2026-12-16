@@ -142,8 +142,12 @@ home-station.js     DEFAULT_HOME_STATION (NYP) + load/saveHomeStation(localStora
 tool-labels.js      formatToolCall(call) — one-line label per toolCalls entry, shown
                     under ask answers (pure; unit-tested)
 events.js           logEvent(type, fields) — POSTs to /api/log, fire-and-forget;
-                    also exports deviceId/sessionId (index.html sends them to /api/ask)
-event-store.js      insertEvent(sql, fields) — the ONE events insert + column whitelist
+                    also exports deviceId/sessionId (index.html sends them to /api/ask) and testTraffic
+traffic.js          test mode (2026-12-16): ?test on, ?test=0 off, remembered in localStorage
+                    (amtrak_test); testFlag() pure, tested. Events + asks then send test: true; a
+                    "Test mode" label shows bottom-left so it isn't left on by accident
+event-store.js      insertEvent(sql, fields, tags) — the ONE events insert + column whitelist;
+                    tagMetadata() adds metadata.env (deploymentEnv: VERCEL_ENV, server-side) + test
 ask-log.js          logAsk(sql, ...) — writes the 'ask' events row (never throws,
                     2s timeout); buildAskMetadata() shapes the metadata
 styles.css          almanac theme (Figma 520:1892): dark #191a18, cream ink, 1px hairlines, square
@@ -313,6 +317,13 @@ Deliberate choices:
 - `result_position` + `result_group` — so "do people click the top result?" is
   answerable later
 - `metadata jsonb` — escape hatch so new event types don't need a migration
+- **Traffic tags** (since 2026-12-16, every row, browser and ask): `metadata.env` = `production` /
+  `preview` / `development` / `local`, set by the server from `VERCEL_ENV` (a browser can't choose
+  it), and `metadata.test = true` when the browser is in test mode (`?test`, traffic.js; a self-label,
+  not a security check). Real usage = `metadata->>'env' = 'production' and metadata->>'test' is null`.
+  **Rows before 2026-12-16 are untagged and include test traffic** (on 2026-12-16: 202 rows, 35
+  devices, 20 of them with a single event; finder 117 rows from 26 devices in 4 days, behind SSO),
+  so don't analyse them as real usage
 - **No enum check on `event_type` in the table.** Validation lives in
   `api/log.js` instead, as a whitelist. Easy to extend, still a real gate.
   Browser types: `search`, `click`, `home_station` (picker change; `target_id` =

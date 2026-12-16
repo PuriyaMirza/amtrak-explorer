@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless'
-import { insertEvent } from '../event-store.js'
+import { insertEvent, deploymentEnv } from '../event-store.js'
 
 // Event types a BROWSER may submit. 'ask' is deliberately absent: ask rows are
 // written server-side only (api/ask.js), so a browser can't forge them.
@@ -26,8 +26,9 @@ export default async function handler(req, res) {
     const sql = neon(process.env.DATABASE_URL)
 
     // insertEvent owns the column whitelist (see event-store.js), so passing
-    // the whole body is safe: keys it doesn't list are ignored.
-    await insertEvent(sql, body)
+    // the whole body is safe: keys it doesn't list are ignored. Tags: env from the
+    // server; test only if the browser says it's in test mode (?test).
+    await insertEvent(sql, body, { env: deploymentEnv(process.env), test: body.test === true })
 
     return res.status(204).end()
   } catch (err) {

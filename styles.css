@@ -432,3 +432,7 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 .feed-line[hidden] { display: none; }
 .finder .feed-line, #finder-feed { margin-top: 14px; }
 .dotmap-dragging, .dotmap-dragging * { cursor: grabbing !important; }
+
+/* Test mode label (?test, traffic.js): fixed bottom-left, small, above everything */
+.test-mode { position: fixed; left: 8px; bottom: 8px; z-index: 20; margin: 0; padding: 6px 10px; max-width: calc(100vw - 16px);
+  background: var(--surface-2); color: var(--surface-4); font-size: 12px; line-height: 1.4; }

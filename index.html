@@ -123,13 +123,21 @@
     import { startDotmapMotion } from './dotmap-motion.js'
     import { loadRadiusData } from './dotmap-radius.js'
     import { globeMap } from './dotmap-globe.js'
-    import { logEvent, deviceId, sessionId } from './events.js'
+    import { logEvent, deviceId, sessionId, testTraffic } from './events.js'
     import { formatToolCall } from './tool-labels.js'
     import { loadHomeStation, saveHomeStation, stationFromSearchRow } from './home-station.js'
 
     // ---- Home station picker ----
     // Click the station name, type, pick a result. Reuses /api/search (the
     // same query as the search box), keeping stations only.
+    // Test mode (?test, traffic.js): a small label so it isn't left on by accident; ?test=0 turns it off
+    if (testTraffic) {
+      const tag = document.createElement('p')
+      tag.className = 'test-mode'
+      tag.textContent = 'Test mode: your events are marked as test traffic (open with ?test=0 to stop)'
+      document.body.append(tag)
+    }
+
     const homeButton = document.getElementById('home-station-button')
     const homePicker = document.getElementById('home-station-picker')
     const homeInput = document.getElementById('home-station-input')
@@ -667,6 +675,7 @@
           // home_station: only the stop_id; the server checks it against `stops`.
           body: JSON.stringify({
             question, device_id: deviceId, session_id: sessionId, home_station: homeStation.stop_id,
+            ...(testTraffic ? { test: true } : {}),
           }),
         })
         const data = await res.json()

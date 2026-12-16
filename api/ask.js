@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { neon } from '@neondatabase/serverless'
 import { askQuestion } from '../ask-core.js'
 import { logAsk } from '../ask-log.js'
+import { deploymentEnv } from '../event-store.js'
 
 // Cheap guardrail, even behind SSO: a longer question is almost certainly a
 // mistake (or someone pasting a document), and every character costs tokens.
@@ -50,6 +51,9 @@ export function createHandler({ makeClients }) {
     // The station picker's stop_id. Passed on unchecked: askQuestion only lets
     // a real id from our `stops` table into the prompt (resolveHomeStation).
     const homeStation = req.body?.home_station
+    // traffic tags for the log row only (never the prompt): the deployment, from the server,
+    // and the browser's test-mode flag (?test), kept only if it is exactly true
+    const env = deploymentEnv(process.env), test = req.body?.test === true
 
     try {
       const { anthropic, sql } = makeClients()
@@ -61,7 +65,7 @@ export function createHandler({ makeClients }) {
       } catch (err) {
         // Log the failed ask too, then let the outer catch send the 500.
         await logAsk(sql, {
-          question, deviceId, sessionId,
+          question, deviceId, sessionId, env, test,
           error: String(err?.message ?? err),
           latencyMs: Date.now() - startedAt,
         })
@@ -70,7 +74,7 @@ export function createHandler({ makeClients }) {
 
       // logAsk never throws and gives up after a short timeout, so logging
       // can't break or noticeably delay the answer.
-      await logAsk(sql, { question, deviceId, sessionId, result, latencyMs: Date.now() - startedAt })
+      await logAsk(sql, { question, deviceId, sessionId, env, test, result, latencyMs: Date.now() - startedAt })
 
       const { answer, toolCalls, model, promptVersion } = result
 
