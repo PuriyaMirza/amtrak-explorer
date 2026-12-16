@@ -50,12 +50,12 @@
       <p class="lede">Look up stations and routes, or ask about train times in plain English.</p>
     </div>
     <!-- The station & route search again, as a see-through bar along the bottom tenth of the first
-         screen (2026-12-16); same search as card 01, results open upward -->
+         screen (2026-12-16); same search as card 01, results open downward -->
     <div class="hero-search">
-      <div id="hero-results" class="hero-results" hidden></div>
       <div class="hero-pill">
         <input id="hero-q" type="search" placeholder="Search stations and routes…" autocomplete="off" enterkeyhint="search" aria-label="Search stations and routes" />
       </div>
+      <div id="hero-results" class="hero-results" hidden></div>
     </div>
   </header>
 
@@ -465,9 +465,14 @@
     }
 
     wireSearch(input, results)
-    // the bar: its list opens upward over the map; Escape or an empty box closes it
+    // the bar: its list opens downward; Escape or an empty box closes it
     const heroInput = document.getElementById('hero-q'), heroResults = document.getElementById('hero-results')
     const showHero = () => { heroResults.hidden = false }, hideHero = () => { heroResults.hidden = true }
+    // The list opens below the bar, which sits low on the screen: whenever it grows (results
+    // arrive after "Searching…"), scroll just enough to show it
+    new ResizeObserver(() => {
+      if (!heroResults.hidden) heroResults.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }).observe(heroResults)
     wireSearch(heroInput, heroResults, { onShow: showHero, onHide: hideHero })
     heroInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideHero() })
     heroInput.addEventListener('focus', () => { if (heroResults.innerHTML) showHero() })

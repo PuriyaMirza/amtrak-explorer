@@ -53,7 +53,7 @@ a:hover { color: #d9b98a; }
 @media (prefers-reduced-motion: reduce) { .glow { animation: none; } }
 
 /* First screen: the map, with the title and subtitle in the top-left corner. */
-.hero { position: relative; z-index: 1; height: 100vh; height: 100svh; }
+.hero { position: relative; z-index: 2; /* above the sheet, so the search dropdown can hang over it */ height: 100vh; height: 100svh; }
 .hero-head { position: absolute; top: 0; left: 0; padding: 40px max(4vw, 16px); max-width: 640px; }
 h1 { margin: 0; font-family: var(--serif); font-size: clamp(44px, 6vw, 88px); font-weight: 400; line-height: 1.02; color: #f6f3ee; }
 .lede { margin: 6px 0 0; max-width: 380px; font-size: 16px; line-height: 1.6; color: #c9c3b8; }
@@ -447,7 +447,7 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 /* The search bar on the first screen (2026-12-16): a floating pill, 10% of the screen up from the
    bottom, see-through and frosted (the map shows through it, blurred). The fill and blur sit on a
    wrapper <div>, not the <input>: Safari on iPhone doesn't draw backdrop-filter on form fields.
-   Results open upward in a rounded panel over the map. */
+   Results open downward in a rounded panel; the page scrolls just enough to show them. */
 .hero-search {
   position: absolute; left: max(4vw, 16px); right: max(4vw, 16px); bottom: 10vh; bottom: 10svh; z-index: 3;
   pointer-events: none;
@@ -464,7 +464,7 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
   -webkit-appearance: none; appearance: none;
 }
 .hero-results {
-  position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); max-height: 45vh; max-height: 45svh; overflow-y: auto;
+  position: absolute; left: 0; right: 0; top: calc(100% + 10px); max-height: 45vh; max-height: 45svh; overflow-y: auto;
   padding: 8px 20px 12px; background: rgb(25 26 24 / 0.88); border: 1px solid rgb(246 243 238 / 0.16);
   border-radius: 22px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
   -webkit-backdrop-filter: blur(14px) saturate(140%); backdrop-filter: blur(14px) saturate(140%);
