@@ -49,6 +49,14 @@
       <h1>Amtrak Explorer</h1>
       <p class="lede">Look up stations and routes, or ask about train times in plain English.</p>
     </div>
+    <!-- The station & route search again, as a see-through bar along the bottom tenth of the first
+         screen (2026-12-16); same search as card 01, results open downward -->
+    <div class="hero-search">
+      <div class="hero-pill">
+        <input id="hero-q" type="search" placeholder="Search stations and routes…" autocomplete="off" enterkeyhint="search" aria-label="Search stations and routes" />
+      </div>
+      <div id="hero-results" class="hero-results" hidden></div>
+    </div>
   </header>
 
   <!-- Where questions start when they don't name a station. Remembered in
@@ -399,54 +407,75 @@
 
     // Debounce: each keystroke resets the timer, so the query only fires
     // once the user pauses typing for DEBOUNCE_MS.
-    let timer
-    input.addEventListener('input', () => {
-      clearTimeout(timer)
-      const term = input.value.trim()
+    // One search, two boxes (2026-12-16): card 01's and the see-through bar at the bottom of the
+    // first screen. Each box has its own results list; a station click opens the destination
+    // header in card 01 either way.
+    function wireSearch(box, list, { onShow = () => {}, onHide = () => {} } = {}) {
+      let timer
+      box.addEventListener('input', () => {
+        clearTimeout(timer)
+        const term = box.value.trim()
 
-      if (term.length < MIN_CHARS) {
-        results.innerHTML = `<p class="status">Type at least ${MIN_CHARS} characters…</p>`
-        return
-      }
-
-            timer = setTimeout(async () => {
-        results.innerHTML = '<p class="status">Searching…</p>'
-        const queryId = crypto.randomUUID()
-        try {
-          const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`)
-          if (!res.ok) {
-            const body = await res.json().catch(() => ({}))
-            throw new Error(body.error || `Search failed (${res.status})`)
-          }
-          const data = await res.json()
-          render(data, queryId)
-          logEvent('search', {
-            query_id: queryId,
-            query_text: term,
-            stop_count: data.stations.length,
-            route_count: data.routes.length,
-          })
-        } catch (err) {
-          results.innerHTML = `<p class="status">Error: ${escapeHtml(err.message)}</p>`
+        if (term.length < MIN_CHARS) {
+          if (term.length === 0) { list.innerHTML = ''; onHide(); return }
+          list.innerHTML = `<p class="status">Type at least ${MIN_CHARS} characters…</p>`
+          onShow()
+          return
         }
-      }, DEBOUNCE_MS)
-    })
 
-    results.addEventListener('click', (event) => {
-      const item = event.target.closest('.clickable')
-      if (!item) return
-
-      logEvent('click', {
-        query_id: item.dataset.queryId,
-        target_type: item.dataset.group,
-        target_id: item.dataset.id,
-        target_label: item.dataset.label,
-        result_position: Number(item.dataset.position),
-        result_group: item.dataset.group,
+        timer = setTimeout(async () => {
+          list.innerHTML = '<p class="status">Searching…</p>'
+          onShow()
+          const queryId = crypto.randomUUID()
+          try {
+            const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`)
+            if (!res.ok) {
+              const body = await res.json().catch(() => ({}))
+              throw new Error(body.error || `Search failed (${res.status})`)
+            }
+            const data = await res.json()
+            list.innerHTML = searchResultsHtml(data, queryId)
+            logEvent('search', {
+              query_id: queryId,
+              query_text: term,
+              stop_count: data.stations.length,
+              route_count: data.routes.length,
+            })
+          } catch (err) {
+            list.innerHTML = `<p class="status">Error: ${escapeHtml(err.message)}</p>`
+          }
+        }, DEBOUNCE_MS)
       })
 
-      if (item.dataset.group === 'station') showDestination(item.dataset.id)
-    })
+      list.addEventListener('click', (event) => {
+        const item = event.target.closest('.clickable')
+        if (!item) return
+
+        logEvent('click', {
+          query_id: item.dataset.queryId,
+          target_type: item.dataset.group,
+          target_id: item.dataset.id,
+          target_label: item.dataset.label,
+          result_position: Number(item.dataset.position),
+          result_group: item.dataset.group,
+        })
+
+        if (item.dataset.group === 'station') { onHide(); showDestination(item.dataset.id) }
+      })
+    }
+
+    wireSearch(input, results)
+    // the bar: its list opens downward; Escape or an empty box closes it
+    const heroInput = document.getElementById('hero-q'), heroResults = document.getElementById('hero-results')
+    const showHero = () => { heroResults.hidden = false }, hideHero = () => { heroResults.hidden = true }
+    // The list opens below the bar, which sits low on the screen: whenever it grows (results
+    // arrive after "Searching…"), scroll just enough to show it
+    new ResizeObserver(() => {
+      if (!heroResults.hidden) heroResults.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }).observe(heroResults)
+    wireSearch(heroInput, heroResults, { onShow: showHero, onHide: hideHero })
+    heroInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideHero() })
+    heroInput.addEventListener('focus', () => { if (heroResults.innerHTML) showHero() })
 
     // ---- Destination header (B3) ----
     // A station click asks /api/destination for that station, from the home
