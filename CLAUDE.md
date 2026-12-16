@@ -351,8 +351,8 @@ Deliberate choices:
 2. **The RLS setup is inert.** RLS is enabled on `events` with **zero policies**
    (the Supabase `anon` policy didn't survive the migration), and the functions
    connect as the table owner, which bypasses RLS. It protects nothing; see the
-   comment in `sql/001_events_table.sql`. Leave it or drop it, but don't mistake
-   it for active protection.
+   comment in `sql/001_events_table.sql`. **Decided 2026-12-16: keep it** (documented as
+   inert); don't mistake it for active protection.
 3. ~~`/api/ask` doesn't log~~ — done: see `event_type = 'ask'` above.
 
 ### Migrating another project to Neon (recipe that worked)
@@ -581,14 +581,16 @@ blocked on having enough data to say anything honest.
 - [x] **C** — Eval harness (done except a UI "run all" button, PR 1): 40 cases (easy / ambiguous /
       adversarial / schedule), deterministic scoring (no LLM judge), prompt version
       + pass rate logged per run in `eval/RESULTS.md`, named failure taxonomy.
-      - [ ] "Run all" **button**: not built. The CLI (`npm run eval`) is the runner.
+      - [x] "Run all" **button**: won't do (2026-12-16: paid model calls per press, and it would need
+        a login). The CLI (`npm run eval`) is the runner.
 - [ ] **D** — Write-up #1: eval methodology + failure taxonomy. **Next, and it is
       Puriya's to write** (the build provides the raw material: `eval/RESULTS.md`
-      and the taxonomy). Needs the post-PR-4 eval row first (see Open items).
+      and the taxonomy). Draft in `docs/writeup-1-evals.md`: sections 1–2 done, resume at 3.
 - [ ] **E** — Usage analysis, once there's enough data. Frame the write-up as
       "here's the event schema I designed and the questions it answers" rather
       than conclusions from 30 data points — a small sample invites an
-      interviewer to attack the sample size instead of the thinking.
+      interviewer to attack the sample size instead of the thinking. Parked until there is
+      real traffic; test traffic is tagged from 2026-12-16 (see the events "Traffic tags").
 - [ ] **Next phase: browse screen growth.** Specced 2026-12-12 as **PRD §7.1 v2** (every card
       of the Stamp blues Figma sheet, built against the data we actually have). Started before
       write-up D. Done so far: **Map** (card 03), **B3** destination header, **B0** Chip + Pill, **B4** Weekend finder engine
@@ -657,23 +659,40 @@ drifts and needs its own tests (`test/score-adversarial.test.js`, 80 fixtures).
 
 ## Open items for the next session
 
-**Start with `docs/HANDOFF.md`**: it has the current state and what to do first (record a
-scorer-3 eval row; give the prompt the current New York time so "when is the next train"
-works, which is prompt v6).
+Refreshed **2026-12-16**. **Start with `docs/HANDOFF.md`** (current state, and the write-up's
+role, outline and raw material).
 
-- [x] **(a) Post-PR-4 eval run.** Done (38/40, 2026-10-24); both failures were scorer bugs, fixed in
-      scorer v2. Scorer-2 rows recorded since (v3 40/40, v4 41/41, v5 40/41).
-- [x] **(a2) Record a scorer-3 eval row.** Done 2026-10-26: **41/41**, matching the offline
-      prediction exactly, with no movement in the other 40 cases.
-- [x] **(b) Supabase `amtrak-explorer` project:** deleted 2026-10-24 after the 13 snippets were
-      saved to `sql/snippets_from_supabase.sql`. (`bike-forecast` still lives on Supabase; don't touch it.)
-- [ ] **(c) Inert RLS on `events`.** Decide: drop it or keep it (see Known cleanup items).
-- [x] **(d) The planning repo `amtrak-trip-planner`:** decided 2026-10-24: close draft PR #1
-      and archive the repo (Puriya, on GitHub). Nothing here depends on it.
-- [ ] **(e) Write-up material:** in the baseline run, the model said "Yes" to an impossible
-      WAS -> NYP trip on the Cardinal, using only station lists (the Cardinal can't be
-      boarded at WAS; see the `cardinal-no-boarding-was-nyc` case and `unavailable` in
-      `find_trains`). A good concrete example of an ungrounded answer that sounds right.
+**To do (Puriya picks):**
+- [ ] **Write-up D**, in progress: `docs/writeup-1-evals.md` has sections 1–2; resume at section 3
+      (interview question: why fixed-rule scoring instead of an AI judge, and what it costs).
+- [ ] **Rebuild PR 27 later** ("</>" panel: the SQL behind each request). Decided 2026-12-16: don't
+      rescue the Nov 19 branch (it predates the almanac redesign); rebuild on `main`, reusing its
+      query recorder and tests. Keep the query list out of the prompt and the events row.
+- [ ] **Raw feed name in a note:** `/api/destination` notes say "Ny Moynihan Train Hall At Penn
+      Station" instead of "New York Penn Station". `schedule.js` notes also reach the ask box, so
+      run `npm test` and check whether an eval case reads that text.
+- [ ] **Structural eval checks:** rewrite schedule cases to assert tool inputs (like v6's
+      `toolInputHas`) so they can't drift with wording. Needs an eval run on the Mac.
+- [ ] **Card frost** (paused 2026-12-16): the "Card frost lab" artifact has opacity/blur sliders
+      and sheet-vs-each-card; the site is 65% + 8 px on the whole sheet until Puriya picks.
+- [ ] **Unchecked oddities:** Toronto shows 0 trains from NYP (marked unavailable; border?); the
+      finder's "best" pair can be an early or overnight train; "Show on map" never confirmed on a
+      real preview (the map CDN is blocked in cloud sessions).
+- [ ] **E, usage analysis:** parked until there is real traffic (the site is behind SSO, PRD D6).
+      Test traffic is tagged since 2026-12-16 (`metadata.env` / `metadata.test`); older rows are not.
+
+**Decided (don't reopen without a reason):**
+- [x] **Inert RLS on `events`:** keep it (2026-12-16). Costs nothing, documented as inert, and would
+      start working if a separate limited role (e.g. read-only for E) is ever added.
+- [x] **Eval "Run all" button:** won't do (2026-12-16). Every press is ~40 paid model calls, and
+      guarding it needs a login, which the no-auth design avoids. `npm run eval` stays the runner.
+- [x] **No-WebGL map:** stays the fixed Northeast picture (2026-12-16, PR 53: NYP ring only for NYP,
+      no background dots). A 2D-canvas map that follows the station was judged not worth it.
+- [x] **Earlier:** post-PR-4 and scorer-3 eval rows recorded; Supabase project deleted (2026-10-24;
+      `bike-forecast` still on Supabase, don't touch it); planning repo `amtrak-trip-planner` archived.
+- Write-up material kept from the old list: in the baseline run the model said "Yes" to an
+  impossible WAS -> NYP trip on the Cardinal (`cardinal-no-boarding-was-nyc`), an ungrounded answer
+  that sounds right.
 
 ---
 
