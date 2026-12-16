@@ -80,11 +80,6 @@ export function unitsPerPixel(W, H, tiltDeg, zoom, view = DEFAULT_VIEW) {
 }
 // fingers moved by dx, dy px: the map follows them
 export function panView(view, dx, dy, upp) { return clampView({ z: view.z, x: view.x - dx * upp, y: view.y + dy * upp }) }
-// zoom by factor around a point fx, fy px from the screen's centre: that point stays under the fingers
-export function zoomView(view, factor, fx, fy, upp) {
-  const next = clampView({ ...view, z: view.z * factor }), f = next.z / view.z
-  return clampView({ z: next.z, x: view.x + fx * upp * (1 - 1 / f), y: view.y - fy * upp * (1 - 1 / f) })
-}
 
 // Camera for one frame. px, py: pointer (or drift) in -1..1; drift: the slow sway, in radians.
 // Tilt is measured from straight down. view: the reader's zoom/pan. Returns eye and target in world units.
@@ -362,7 +357,7 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
   addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; lastInput = performance.now() }, { passive: true })
 
   // ---- pan (a globe: turn): two fingers on phones (one finger still scrolls the page) and mouse
-  // drag on laptops (a two-finger swipe still scrolls). No zoom since 2026-12-15 (zoomView kept, unused).
+  // drag on laptops (a two-finger swipe still scrolls). No zoom since 2026-12-15.
   // Only on the first screen, and never starting on a button, link or field. On a globe map the
   // drag turns the earth instead of panning (see "the globe" below).
   let view = DEFAULT_VIEW
