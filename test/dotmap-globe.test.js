@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { parseRadiusData, radiusMap, RADIUS_UNITS } from '../dotmap-radius.js'
+import { parseRadiusData, RADIUS_UNITS } from '../dotmap-radius.js'
 import {
   globeMap, globeLand, landBox, turn, milesBetween, stepToward, follow, flickVelocity, coast, unit,
   GLOBE_FEEL, CENTRE_LIMITS, EARTH_MI, SP,
@@ -83,12 +83,14 @@ test('a globe map: every dot on the sphere, in the US, with sane values', () => 
 })
 
 test('around the station, the globe shows about what the flat radius map did', () => {
-  for (const id of ['NYP', 'CHI', 'ORL']) {
-    const g = globeMap(data, id), flat = radiusMap(data, id)
+  // dots inside the circle on the old flat map (radiusMap, spacing 7), counted 2026-12-16 before it was removed
+  const FLAT = { NYP: 2978, CHI: 5532, ORL: 1927 }
+  for (const [id, flat] of Object.entries(FLAT)) {
+    const g = globeMap(data, id)
     let inside = 0
     for (let i = 0; i < g.dots.length; i += 7) if (fromCentre([g.dots[i], g.dots[i + 1], g.dots[i + 2]], g.home, g.scale) <= RADIUS_UNITS) inside++
-    const ratio = inside / (flat.dots.length / 6) * (SP / 7) ** 2   // the flat map's spacing is 7
-    assert.ok(ratio > 0.85 && ratio < 1.15, `${id}: ${inside} vs ${flat.dots.length / 6}`)
+    const ratio = inside / flat * (SP / 7) ** 2   // denser grid: (7 / SP)^2 more dots per area
+    assert.ok(ratio > 0.85 && ratio < 1.15, `${id}: ${inside} vs ${flat}`)
   }
 })
 
