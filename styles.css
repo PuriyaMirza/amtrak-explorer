@@ -436,3 +436,10 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 /* Test mode label (?test, traffic.js): fixed bottom-left, small, above everything */
 .test-mode { position: fixed; left: 8px; bottom: 8px; z-index: 20; margin: 0; padding: 6px 10px; max-width: calc(100vw - 16px);
   background: var(--surface-2); color: var(--surface-4); font-size: 12px; line-height: 1.4; }
+
+/* Phones (2026-12-16): the map reaches up behind the text and its dots fade out under the words.
+   --fade-from/--fade-mid/--fade-to are set by index.html heroArea(). */
+.dotmap--fade canvas {
+  -webkit-mask-image: linear-gradient(to bottom, transparent var(--fade-from), rgb(0 0 0 / 0.2) var(--fade-mid), #000 var(--fade-to));
+  mask-image: linear-gradient(to bottom, transparent var(--fade-from), rgb(0 0 0 / 0.2) var(--fade-mid), #000 var(--fade-to));
+}

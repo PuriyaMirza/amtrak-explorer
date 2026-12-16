@@ -154,10 +154,26 @@
     let dotmap = null, radiusData = null
     const radiusFor = (stopId) => radiusData && globeMap(radiusData, stopId)
     // phones: the map fills the space between the title and the end of the first screen (page px)
+    // Phones (portrait, 2026-12-16, picked "B" from a ?map=a|b|c trial): the map's land may rise
+    // to the top of the title and run a little past the screen's sides (pad below 0), so it grows
+    // taller; its dots fade out under the words (CSS mask: transparent at the title's top, 20% at
+    // the subtitle's last line, full 70 px below). Laptops: the space under the title, as before.
     function heroArea() {
       const head = document.querySelector('.hero-head'), hero = document.querySelector('.hero')
+      const map = document.querySelector('.dotmap')
       if (!head || !hero) return null
-      return { top: head.getBoundingClientRect().bottom + scrollY, bottom: hero.getBoundingClientRect().bottom + scrollY }
+      const bottom = hero.getBoundingClientRect().bottom + scrollY
+      if (innerWidth >= innerHeight) {
+        map?.classList.remove('dotmap--fade')
+        return { top: head.getBoundingClientRect().bottom + scrollY, bottom }
+      }
+      const top = head.querySelector('h1').getBoundingClientRect().top + scrollY
+      const end = head.querySelector('.lede').getBoundingClientRect().bottom + scrollY
+      map?.classList.add('dotmap--fade')
+      map?.style.setProperty('--fade-from', `${Math.round(top)}px`)
+      map?.style.setProperty('--fade-mid', `${Math.round(end)}px`)
+      map?.style.setProperty('--fade-to', `${Math.round(end + 70)}px`)
+      return { top, bottom, pad: -90 }
     }
     const dotmapReady = loadRadiusData().then((d) => { radiusData = d }, () => {})
       .then(() => {
