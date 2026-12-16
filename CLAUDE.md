@@ -190,7 +190,9 @@ dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18
                     Phones (portrait) frame the land, not the circle (the "Florida gap" fix, 2026-12-15):
                     fitView() zooms (0.7-2x) and aims so landBox() fills the space between the title and
                     the end of the first screen (index.html heroArea(), re-measured once fonts load);
-                    laptops unchanged
+                    laptops unchanged. Taller since 2026-12-16 ("B" of a ?map=a|b|c trial): the land may
+                    rise to the title's top and run past the sides (pad -90); a CSS mask (.dotmap--fade)
+                    fades the dots out under the title and subtitle
 dotmap-globe.js     the globe (roll lab, 2026-12-15): globeMap(data, stopId) = every US land dot as a unit
                     vector (same texture as dotmap-radius.js, but spacing SP = 5, not 7: denser, picked from the
                     "55% dots, spacing 5" artifact), built once per circle size (400/600 mi) and
