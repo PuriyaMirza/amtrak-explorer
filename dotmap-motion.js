@@ -1,7 +1,7 @@
 // The first-screen dot map in WebGL, in shallow 3D, with pulses of light along the rail lines.
 // Settled in the depth lab (depth-lab.html, option 4): depth 8%, tilt 18°, motion 30%.
 //
-// The static SVGs (dots-full.svg, dots-bg.svg, the markers) stay in the page as the fallback.
+// The static SVGs (dots-full.svg and the markers) stay in the page as the fallback.
 // Once this has drawn its first frame it adds .gl3d to .dotmap, and the CSS hides the SVG box.
 // No WebGL, or dotmap-points.json fails to load: the canvas is removed and the SVG map stays.
 //

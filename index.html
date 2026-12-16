@@ -22,22 +22,7 @@
        here, which hides the box. No WebGL: the box stays. Markers are fixed for now. -->
   <div class="dotmap" aria-hidden="true">
     <div class="dotmap-box">
-      <!-- the same dim dots, continued past the box's edges (phones show more than the box) -->
-      <svg class="dotfield" viewBox="0 0 1440 900">
-        <defs>
-          <!-- the hex grid of generate.mjs: 7 px apart, rows 6.062 apart, odd rows shifted 3.5 -->
-          <pattern id="hexdots" patternUnits="userSpaceOnUse" width="7" height="12.124">
-            <g fill="#f6f3ee" fill-opacity="0.07">
-              <circle cx="0" cy="0" r="1.25"/><circle cx="7" cy="0" r="1.25"/><circle cx="3.5" cy="6.062" r="1.25"/>
-              <circle cx="0" cy="12.124" r="1.25"/><circle cx="7" cy="12.124" r="1.25"/>
-            </g>
-          </pattern>
-        </defs>
-        <!-- everywhere except the box itself, where dots-bg.svg takes over -->
-        <path fill="url(#hexdots)" fill-rule="evenodd" d="M-4000 -4000H5440V4900H-4000Z M0 0V900H1440V0Z"/>
-      </svg>
-      <!-- dim dots around the map inside the box (scripts/dotmap/background.mjs) -->
-      <img src="/dots-bg.svg" alt="">
+      <!-- no dim background dots since 2026-12-16 (the WebGL map dropped them on 2026-12-15) -->
       <img src="/dots-full.svg" alt="">
       <!-- markers: same 1440x900 coordinates -->
       <svg class="markers" viewBox="0 0 1440 900">
@@ -46,9 +31,11 @@
         <circle cx="628" cy="701" r="5"/><circle cx="717" cy="504" r="5"/><circle cx="773" cy="587" r="5"/>
         <circle cx="871" cy="541" r="5"/><circle cx="510" cy="789" r="5"/><circle cx="894" cy="496" r="5"/>
       </g>
-      <!-- your station, New York Penn -->
+      <!-- your station, New York Penn: shown only when it IS your station (syncFallbackRing) -->
+      <g id="fallback-home">
       <circle class="glow" cx="704" cy="634" r="16" fill="none" stroke="#f6f3ee" stroke-width="1"/>
       <circle cx="704" cy="634" r="5" fill="#f6f3ee"/>
+      </g>
       </svg>
     </div>
     <!-- the map in 3D, with pulses along the rail lines (dotmap-motion.js); removed if WebGL is missing -->
@@ -174,7 +161,15 @@
             '/dotmap-points.json', homeStation.stop_id === 'NYP' ? undefined : null)
       })
     document.fonts?.ready.then(() => dotmapReady.then(() => dotmap?.refit()))   // the title's height can change once its font loads
+    // The no-WebGL picture is the fixed Northeast with a ring on New York Penn: hide the ring for any
+    // other station, so it never marks the wrong one.
+    function syncFallbackRing() {
+      const ring = document.getElementById('fallback-home')
+      if (ring) ring.style.display = homeStation.stop_id === 'NYP' ? '' : 'none'
+    }
+    syncFallbackRing()
     function followHome() {
+      syncFallbackRing()
       dotmapReady.then(() => {
         if (!dotmap) return
         const m = radiusFor(homeStation.stop_id)
