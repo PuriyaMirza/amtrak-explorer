@@ -71,7 +71,14 @@ test those on the deployed site, or use `vercel dev`.
 ### Files
 ```
 index.html          search UI + natural-language ask UI + "Your station" picker; no DB client
-search.js           searchTrains(sql, {query, limit}) — SINGLE SOURCE OF TRUTH
+search.js           searchTrains(sql, {query, limit, nicknames}) — SINGLE SOURCE OF TRUTH. nicknames
+                    (on for /api/search, off for the ask box's search_trains): also match our display
+                    names + STATION_ALIASES ("New York", "NYC", "Back Bay", "DC"; extraStationIds,
+                    2026-12-16). Rows carry name (our display name) beside the feed's stop_name
+station-cities.js   STATION_CITIES: the town(s) each of the 535 train stations is in (feed name cleaned, checked
+                    against GeoNames; 46 by hand) + NEARBY_CITIES ("San Francisco" → Emeryville, Oakland...).
+                    search.js matches typed text against them in JS (nicknames on only); "saint"/"st",
+                    "mount"/"mt", dots and apostrophes ignored. Hand-kept data; add a town here, not in SQL
 schedule.js         findDirectTrains(sql, {from, to, date|weekday, departAfter,
                     departBefore, route, limit}) — direct trains, times, durations.
                     Plain data, no prompt text, so a browse endpoint can reuse it.
@@ -210,7 +217,7 @@ ask-core.js         askQuestion({anthropic, sql, question}) — the Claude tool 
                     Tools: search_trains (names), find_trains (schedule.js) and
                     plan_weekend (weekend.js);
                     systemPromptFor() adds today's date and the current time per request
-api/search.js       GET  /api/search?q=   → searchTrains
+api/search.js       GET  /api/search?q=   → searchTrains (nicknames on)
 api/destination.js  GET  /api/destination?to=&from=&date= → destinationSummary (to = stop_id
                     only; from via resolveHomeStation, else NYP). No AI in the path
 api/weekend.js      GET  /api/weekend?out=&back=[&from=&skipAcela=&noOvernight=&departAfter=
