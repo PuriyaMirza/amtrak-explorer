@@ -1,6 +1,6 @@
 # Handoff: start here
 
-Updated **2026-12-13**, end of the browse-phase session. Read this, then `CLAUDE.md` (how to work,
+Updated **2026-12-16**, after the first-screen map phase and an open-items review. Read this, then `CLAUDE.md` (how to work,
 architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse spec).
 
 ## Paste this to start the next session
@@ -10,23 +10,26 @@ architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse sp
 
 ## Where things stand
 
-- **Browse phase: done.** All nine PRD §7.1 v2 steps are merged to `main` and live on Vercel
-  (behind SSO). `npm test`: **437 pass**.
-- **Write-up #1 (roadmap D): paused** after section 2, at Puriya's request. The draft is on `main`
-  in `docs/writeup-1-evals.md` (merged with PR #38, along with the "3 of 3" fact-check fix).
-  Continue it on a new branch and PR.
+- **Browse phase: done** (PRD §7.1 v2, PRs 29–37, 2026-12-12/13).
+- **First-screen map phase: done** (PRs 40–53, 2026-12-13/16): almanac theme, a dot map in WebGL
+  that follows "Your station" (400 mi, 600 in FL/WA/OR) on a globe you can turn, phones framed on
+  the land, frosted content sheet, smaller denser dots, no background dots.
+- **Test traffic is tagged** (PR 54, 2026-12-16): `metadata.env` on every events row, `?test` mode.
+- `npm test`: **467 pass**. Live on Vercel (behind SSO).
+- **Write-up #1 (roadmap D): paused** after section 2. Draft on `main` in `docs/writeup-1-evals.md`.
 - **Prompt still v6**, eval 42/42 (2026-10-30). Nothing since touched the AI path.
 
-| PR | What shipped (browse phase, 2026-12-12/13) |
+| PR | What shipped since the browse phase |
 |---|---|
-| #29 | PRD §7.1 v2: every Stamp blues component specced against real data |
-| #30, #31 | B0 chips/pills; B4 Weekend finder engine (`/api/weekend`) |
-| #32, #33 | B5 travel window (card 04); B1 trip cards |
-| #34, #35 | B6 filters + empty state; B8 regions (`station_regions` table, "Philadelphia, PA", region chips) |
-| #36, #37 | B2 "Stops" timeline (`/api/trip`); B9 freshness line (`feed_info`, `/api/feed`), Show on map, "~86 mi est." tile |
+| #40–#46 | Dot-map first screen, almanac theme, rail-line pulses, shallow 3D, zoom 130%, station label style |
+| #47, #48 | Map follows your station (400/600 mi); 10 short-named stations shown (Tampa, Reno...) |
+| #49 | Frosted content sheet (65% + 8 px blur) |
+| #50, #51 | Globe you can turn; phones frame the land ("Florida gap"); smaller, denser dots |
+| #52, #53 | Removed unused map code; no-WebGL map: NYP ring only for NYP, no background dots |
+| #54 | Test-traffic tags in the events log |
 
-Database changes this phase (Neon, both additive): `station_regions` (525 rows,
-`sql/002_station_regions.sql`) and `feed_info` (1 row, `sql/003_feed_info.sql`).
+Database changes since 2026-12-13: `station_regions` +10 rows (535; short-named stations, 2026-12-15).
+PR 10 closed as a duplicate of #11 (2026-12-16).
 
 ## What to do next (Puriya picks)
 
@@ -35,14 +38,17 @@ Database changes this phase (Neon, both additive): `station_regions` (525 rows,
    and what that costs. The PRD credits D9 (no LLM judge) to Claude, so ask whether it was his
    call or one he agrees with. Decided already: repo draft (publish to the site later),
    ~800–1,200 words + one table, screenshots instead of links. Section 2 is done.
-2. **Inert RLS on `events`:** RLS is on with zero policies and the functions connect as the
-   owner, so it protects nothing. Decide: drop it, or keep it with a comment. Small.
+2. **Rebuild PR 27** (the "</>" SQL panel) on `main`; decided not to rescue the old branch.
 3. **Raw feed name in a note:** `/api/destination` notes still say "Ny Moynihan Train Hall At
    Penn Station" (the "started the evening before" note from `findDirectTrains`) instead of
    "New York Penn Station". Small fix, but `schedule.js` notes also reach the ask box, so run
    `npm test` and check whether an eval case reads that text.
 4. **Structural eval checks:** rewrite schedule cases to assert tool inputs (like v6's
    `toolInputHas`), so they can't drift with wording. Needs an eval run on the Mac.
+5. **Card frost** (paused): pick opacity/blur in the "Card frost lab" artifact.
+
+Decided 2026-12-16, don't reopen: **RLS on `events` stays** (inert, documented); **no eval "Run
+all" button**; **no-WebGL map stays fixed** (no 2D version).
 
 Fact-check already done, don't repeat it: the write-up claim is "every failure after the
 baseline (3 of 3) was the scorer, not the model". The baseline's 13 failures were real.
@@ -142,7 +148,7 @@ build; the write-up proves you can think about quality and measurement.
 | **Stamp blues components (PRD §7.1 v2)** | Done | All nine steps shipped (B9 last, 2026-12-13). |
 | **Count-headline wording** | Small + eval run | Only if it recurs (see below). Would be prompt v7. |
 | **Route distance** | Resolved | No `shape_dist_traveled` in Neon (checked 2026-12-12). PRD §7.1 v2 B9: an "est., station to station" tile instead (shipped: `legMiles`, haversine + `LAG()` in SQL). |
-| **Inert RLS on `events`** | Decision | Drop or keep (zero policies; functions connect as owner). |
+| **Inert RLS on `events`** | Decided | Keep (2026-12-16): zero policies, documented as inert. |
 
 ## Open items
 
