@@ -295,7 +295,7 @@
       if (stations.length) {
         sections.push('<ul>' + stations.map((s, i) => {
           const id = escapeHtml(s.stop_id)
-          const name = escapeHtml(s.stop_name)
+          const name = escapeHtml(s.name ?? s.stop_name)   // our display name (search.js)
           return `<li class="clickable" data-query-id="${q}" data-group="station"
                data-id="${id}" data-label="${name}" data-position="${i}">
             ${name} <span class="meta">${id} · ${escapeHtml(s.stop_timezone)}</span>
