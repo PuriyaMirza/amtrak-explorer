@@ -436,3 +436,14 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 /* Test mode label (?test, traffic.js): fixed bottom-left, small, above everything */
 .test-mode { position: fixed; left: 8px; bottom: 8px; z-index: 20; margin: 0; padding: 6px 10px; max-width: calc(100vw - 16px);
   background: var(--surface-2); color: var(--surface-4); font-size: 12px; line-height: 1.4; }
+
+/* EXPERIMENT (2026-12-16, ?map=a|b|c, phones): the map reaches up behind the text and its dots fade
+   out under the words. --fade-from/--fade-to are set by index.html heroArea(). */
+.dotmap--fade canvas {
+  -webkit-mask-image: linear-gradient(to bottom, transparent var(--fade-from), rgb(0 0 0 / 0.2) var(--fade-mid), #000 var(--fade-to));
+  mask-image: linear-gradient(to bottom, transparent var(--fade-from), rgb(0 0 0 / 0.2) var(--fade-mid), #000 var(--fade-to));
+}
+.map-trial { position: fixed; right: 12px; bottom: 12px; z-index: 20; display: flex; gap: 4px;
+  font: 12px/1 Jost, sans-serif; letter-spacing: 0.08em; }
+.map-trial a { padding: 8px 10px; border: 1px solid var(--sky-border); background: #191a18; color: inherit; text-decoration: none; }
+.map-trial a[aria-current] { background: #f3ead8; color: #191a18; }

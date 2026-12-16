@@ -367,7 +367,7 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
     const a = freeArea()
     if (!a) return DEFAULT_VIEW
     data.box ??= landBox(data)
-    return fitView({ W, H, box: data.box, top: a.top, bottom: a.bottom })
+    return fitView({ W, H, box: data.box, top: a.top, bottom: a.bottom, pad: a.pad ?? 16 })
   }
   function refit() { if (data && data.globe) { view = baseView(); draw() } }   // e.g. once the title's font has loaded
   const upp = () => unitsPerPixel(W, H, SETTINGS.tiltDeg, SETTINGS.zoom, view)

@@ -154,10 +154,45 @@
     let dotmap = null, radiusData = null
     const radiusFor = (stopId) => radiusData && globeMap(radiusData, stopId)
     // phones: the map fills the space between the title and the end of the first screen (page px)
+    // EXPERIMENT (2026-12-16, ?map=a|b|c on phones): a taller map that reaches up behind the text,
+    // its dots faded out under the words. a: up to the subtitle; b: up to the title; c: the whole
+    // first screen. No ?map: as before. Tap A/B/C/Off in the corner to switch.
+    const MAP_TRIAL = { a: 'a', b: 'b', c: 'c' }[new URLSearchParams(location.search).get('map')] ?? null
     function heroArea() {
       const head = document.querySelector('.hero-head'), hero = document.querySelector('.hero')
       if (!head || !hero) return null
-      return { top: head.getBoundingClientRect().bottom + scrollY, bottom: hero.getBoundingClientRect().bottom + scrollY }
+      const bottom = hero.getBoundingClientRect().bottom + scrollY
+      const h1 = head.querySelector('h1').getBoundingClientRect(), lede = head.querySelector('.lede').getBoundingClientRect()
+      if (!MAP_TRIAL || innerWidth >= innerHeight) {
+        document.querySelector('.dotmap')?.classList.remove('dotmap--fade')
+        return { top: head.getBoundingClientRect().bottom + scrollY, bottom }
+      }
+      const y = (r, k) => r[k] + scrollY
+      // [where the map's land may start, where the fade starts, where dots are at full strength]
+      // [where the land may start, where the fade starts, where dots are at full strength, side
+      // padding: below 0 lets the land run past the screen's sides, so it can grow taller]
+      // (the dots are at 20% strength at the subtitle's last line, so the words stay easy to read)
+      const end = y(lede, 'bottom')
+      const [top, from, to, pad] = MAP_TRIAL === 'a' ? [y(lede, 'top'), y(lede, 'top'), end + 40, -40]
+        : MAP_TRIAL === 'b' ? [y(h1, 'top'), y(h1, 'top'), end + 70, -90]
+        : [56, 40, end + 110, -140]
+      const map = document.querySelector('.dotmap')
+      map?.classList.add('dotmap--fade')
+      map?.style.setProperty('--fade-from', `${Math.round(from)}px`)
+      map?.style.setProperty('--fade-to', `${Math.round(to)}px`)
+      map?.style.setProperty('--fade-mid', `${Math.round(end)}px`)
+      return { top, bottom, pad }
+    }
+    if (MAP_TRIAL) {   // the switcher (experiment only)
+      const bar = document.createElement('nav'); bar.className = 'map-trial'; bar.setAttribute('aria-label', 'Map experiment')
+      for (const [label, v] of [['A', 'a'], ['B', 'b'], ['C', 'c'], ['Off', '']]) {
+        const a = document.createElement('a'); a.textContent = label
+        const q = new URLSearchParams(location.search); v ? q.set('map', v) : q.delete('map')
+        a.href = `${location.pathname}${q.size ? `?${q}` : ''}`
+        if (v === MAP_TRIAL) a.setAttribute('aria-current', 'true')
+        bar.append(a)
+      }
+      document.body.append(bar)
     }
     const dotmapReady = loadRadiusData().then((d) => { radiusData = d }, () => {})
       .then(() => {
