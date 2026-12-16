@@ -195,3 +195,18 @@ test('a plan_weekend call logs its input and row_count = number of pairs (not tr
   // No train rows are stored.
   assert.ok(!JSON.stringify(m).includes('Palmetto'))
 })
+
+test('ask rows carry the traffic tags: env from the server, test only when exactly true', async () => {
+  const run = async (body) => {
+    const anthropic = fakeAnthropic([toolUseResponse('boston'), textResponse('The Acela serves Boston.')])
+    const sql = fakeSql({ stations: STATIONS })
+    const ask = createHandler({ makeClients: () => ({ anthropic, sql }) })
+    await ask({ method: 'POST', body: { question: 'What serves Boston?', ...body } }, mockRes())
+    return rowOf(sql.inserts[0]).metadata
+  }
+  const on = await run({ test: true, env: 'production' })   // a body can't choose the env
+  assert.equal(on.test, true)
+  assert.equal(on.env, 'local')                             // no VERCEL_ENV in tests
+  const off = await run({ test: 'yes' })
+  assert.ok(!('test' in off))
+})
