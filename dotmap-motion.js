@@ -129,6 +129,24 @@ export function alignTop(view, { W, H, box, y, bottom }) {
   }
   return view
 }
+// Phones (2026-12-17, "fill the bottom gap"): a wide circle fits by width, so its land is short
+// and leaves empty space above the search bar. Zoom in (keeping the land's top at y) until the land
+// reaches bottom, but never wider than maxW px (the sides may run off screen) and never past z 3.
+export const PHONE_FILL_MAX_WIDTH = 1.7   // x the screen's width
+export const PHONE_FILL_MAX_ZOOM = 3
+export function fillDown(view, { W, H, box, y, bottom, maxW = W * PHONE_FILL_MAX_WIDTH }) {
+  if (!box || !(bottom > y)) return view
+  const z0 = view.z
+  for (let i = 0; i < 8; i++) {   // a few rounds: moving the land changes its size a little (the tilt)
+    const b = boxOnScreen(W, H, box, view)
+    const s = Math.min((bottom - y) / (b.maxY - b.minY), maxW / (b.maxX - b.minX))
+    if (!(Math.abs(s - 1) > 0.005)) break
+    const z = Math.max(z0, Math.min(PHONE_FILL_MAX_ZOOM, view.z * s))
+    if (z === view.z) break
+    view = alignTop({ ...view, z }, { W, H, box, y, bottom })
+  }
+  return view
+}
 // the land box's corners on screen, in px from the canvas top-left
 function boxOnScreen(W, H, box, view) {
   const m = viewMatrix(camera({ W, H, ...SETTINGS, view }))
@@ -404,7 +422,9 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
     if (!a) return DEFAULT_VIEW
     data.box ??= landBox(data)
     const fit = phoneView(fitView({ W, H, box: data.box, top: a.top, bottom: a.bottom, pad: a.pad ?? 16 }))
-    return a.landTop == null ? fit : alignTop(fit, { W, H, box: data.box, y: a.landTop, bottom: a.bottom })
+    if (a.landTop == null) return fit
+    const top = alignTop(fit, { W, H, box: data.box, y: a.landTop, bottom: a.bottom })
+    return a.landBottom == null ? top : fillDown(top, { W, H, box: data.box, y: a.landTop, bottom: a.landBottom })
   }
   function refit() { if (data && data.globe) { view = baseView(); draw() } }   // e.g. once the title's font has loaded
   const upp = () => unitsPerPixel(W, H, SETTINGS.tiltDeg, SETTINGS.zoom, view)

@@ -183,7 +183,10 @@
       map?.style.setProperty('--fade-from', `${Math.round(top)}px`)
       map?.style.setProperty('--fade-mid', `${Math.round(end)}px`)
       map?.style.setProperty('--fade-to', `${Math.round(end + 20)}px`)
-      return { top, bottom, pad: -90, landTop: end + 20 }   // the land's top edge where the fade ends
+      // the land's top edge where the fade ends; it may grow down to 16 px above the search bar
+      const pill = document.querySelector('.hero-pill')
+      const landBottom = pill ? pill.getBoundingClientRect().top + scrollY - 16 : null
+      return { top, bottom, pad: -90, landTop: end + 20, landBottom }
     }
     const dotmapReady = loadRadiusData().then((d) => { radiusData = d }, () => {})
       .then(() => {
