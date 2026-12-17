@@ -1,7 +1,7 @@
 // Tests the pure half of finder.js (PRD §7.1 B5). The DOM half is checked in a browser.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextFriday, backDate, stripDays, dayLabel, shortDate, finderParams,
+import { nextFriday, backDate, stripDays, stripWeeks, dayLabel, shortDate, finderParams,
   summaryText, nightsLabel, STRIP_DAYS } from '../finder.js'
 
 test('nextFriday: today counts, otherwise the coming Friday', () => {
@@ -54,4 +54,17 @@ test('summaryText: matched count, singular, zero and outside the feed', () => {
   assert.match(summaryText({ from, total: 0, matched: 0 }), /^No round trips/)
   assert.equal(summaryText({ outsideFeed: true, notes: ['Outside the data.'] }), 'Outside the data.')
   assert.equal(summaryText(null), '')
+})
+
+test('stripWeeks: whole Sunday–Saturday weeks covering the 14 pickable days; earlier days are past', () => {
+  const thu = stripWeeks('2026-12-17') // a Thursday
+  assert.equal(thu.length, 21)
+  assert.equal(thu[0].date, '2026-12-13')
+  assert.equal(thu.at(-1).date, '2027-01-02')
+  assert.deepEqual(thu.filter((c) => c.past).map((c) => c.date), ['2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16'])
+  assert.equal(thu.filter((c) => !c.past).length, 21 - 4)
+  const sun = stripWeeks('2026-12-20') // a Sunday: exactly two weeks, nothing past
+  assert.equal(sun.length, 14)
+  assert.equal(sun.filter((c) => c.past).length, 0)
+  for (const w of [thu, sun]) assert.equal(w[0].letter, 'S')
 })

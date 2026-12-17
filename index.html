@@ -46,11 +46,11 @@
        The modules start below the fold. -->
   <header class="hero">
     <div class="hero-head">
-      <h1>Amtrak Explorer</h1>
+      <h1>Amtrak Explorations</h1>
       <p class="lede">Look up stations and routes, or ask about train times in plain English.</p>
     </div>
     <!-- The station & route search again, as a see-through bar along the bottom tenth of the first
-         screen (2026-12-16); same search as card 01, results open downward -->
+         screen (2026-12-16); the only station search since 2026-12-17; results open downward -->
     <div class="hero-search">
       <div class="hero-pill">
         <input id="hero-q" type="search" placeholder="Search stations and routes…" autocomplete="off" enterkeyhint="search" aria-label="Search stations and routes" />
@@ -73,16 +73,15 @@
   <main class="sheet">
   <div class="sheet-inner">
 
-  <section class="card">
-    <div class="card-head">
-      <span class="card-num">01</span>
-      <h2 class="card-title">Search</h2>
-      <p class="card-desc">Stations and routes by name.</p>
+  <!-- Card 01 (redesign 2026-12-17, Figma 599:2287): no search box of its own; the bar on the
+       first screen opens a station here. The day it describes sits top right of the header. -->
+  <section class="card" id="route-card">
+    <div class="card-head card-head--row">
+      <h2 class="card-title">Route Search</h2>
+      <p id="dest-day" class="card-day" hidden></p>
     </div>
-    <hr class="rule">
-    <input id="q" type="text" placeholder="Search stations and routes…" autocomplete="off" aria-label="Search stations and routes" />
+    <p id="dest-empty" class="status dest-empty">Pick a station in the search bar at the top to see its trains from your station.</p>
     <div id="destination" class="dest" hidden aria-live="polite"></div>
-    <div id="results"></div>
   </section>
 
   <section class="card">
@@ -113,10 +112,9 @@
   <section class="card">
     <div class="card-head">
       <span class="card-num">04</span>
-      <h2 class="card-title">Weekend finder</h2>
-      <p class="card-desc">Pick when you leave and how long you stay: every place with a direct train there and back.</p>
+      <h2 class="card-title">Weekend Finder</h2>
+      <p class="card-desc">Select a time frame that you want to see trips for</p>
     </div>
-    <hr class="rule">
     <div id="finder" class="finder"></div>
     <p id="finder-feed" class="feed-line" hidden></p>
   </section>
@@ -177,7 +175,10 @@
         return { top: head.getBoundingClientRect().bottom + scrollY, bottom }
       }
       const top = head.querySelector('h1').getBoundingClientRect().top + scrollY
-      const end = head.querySelector('.lede').getBoundingClientRect().bottom + scrollY
+      // the subtitle is hidden on phones since 2026-12-17: the fade then ends at the station line
+      const lede = head.querySelector('.lede')
+      const last = lede && lede.offsetParent ? lede : document.getElementById('home-station')
+      const end = last.getBoundingClientRect().bottom + scrollY
       map?.classList.add('dotmap--fade')
       map?.style.setProperty('--fade-from', `${Math.round(top)}px`)
       map?.style.setProperty('--fade-mid', `${Math.round(end)}px`)
@@ -292,8 +293,6 @@
       if (!homePicker.hidden && !document.getElementById('home-station').contains(e.target)) setPickerOpen(false)
     })
 
-    const input = document.getElementById('q')
-    const results = document.getElementById('results')
 
     const MIN_CHARS = 2
     const DEBOUNCE_MS = 250
@@ -348,69 +347,63 @@
       return sections.join('')
     }
 
-    function render(data, queryId) {
-      results.innerHTML = searchResultsHtml(data, queryId)
-    }
-
-    // The destination header (PRD §7.1 B3) for one /api/destination response.
+    // The destination block (PRD §7.1 B3; layout from the 2026-12-17 redesign, Figma 599:2287) for
+    // one /api/destination response. The day it describes goes in the card header (destinationDay).
     // Pure string -> string, so test/destination-header.test.js can check it.
     // Every database value goes through escapeHtml. Times are the feed's
-    // Eastern times and are labelled ET everywhere.
+    // Eastern times and are labelled ET.
+    function destinationDay(d) {
+      return d?.ok && d.weekday && d.date ? `${d.weekday} ${d.date}` : ''
+    }
     function destinationHtml(d) {
-      const holiday = '<p class="answer-note">Holiday schedules are not modelled; confirm on amtrak.com.</p>'
+      const holiday = '<p class="answer-note dest-note">Holiday schedules are not modeled; confirm on amtrak.com.</p>'
       if (!d.ok) {
         return `<p class="status">${escapeHtml(d.notes?.[0] ?? 'No data for that station.')}</p>`
       }
       const day = `${escapeHtml(d.weekday)} ${escapeHtml(d.date)}`
+      const place = (label, html) => `<div class="dest-place"><p class="dest-eyebrow">${label}</p>${html}</div>`
       const title =
-        '<div class="dest-title">' +
-        `<p class="dest-eyebrow">FROM ${escapeHtml(d.from.name).toUpperCase()} · ${day.toUpperCase()} · TIMES ET</p>` +
-        '<div class="dest-name-row">' +
-        `<h3 class="dest-name">${escapeHtml(d.to.name)}${d.to.state ? `, ${escapeHtml(d.to.state)}` : ''}</h3>` +
-        ((d.to.regions ?? []).includes('Northeast Corridor')
-          ? '<span class="pill pill--highlight">Northeast Corridor</span>' : '') +
-        '</div>' +
-        // No state (no station_regions row): fall back to the stop_id, so two
-        // stations with the same name can still be told apart.
-        (d.to.state ? '' : `<p class="dest-id">${escapeHtml(d.to.stop_id)}</p>`) +
+        '<div class="dest-places">' +
+        place('From', `<p class="dest-name">${escapeHtml(d.from.name)}</p>`) +
+        place('To',
+          `<h3 class="dest-name">${escapeHtml(d.to.name)}${d.to.state ? `, ${escapeHtml(d.to.state)}` : ''}</h3>` +
+          // No state (no station_regions row): fall back to the stop_id, so two
+          // stations with the same name can still be told apart.
+          (d.to.state ? '' : `<p class="dest-id">${escapeHtml(d.to.stop_id)}</p>`)) +
         '</div>'
-      const close = '<button type="button" class="dest-close" data-action="close-destination">Close</button>'
-      if (d.outsideFeed) {
-        return title + `<p class="status">No schedule data for ${day}.</p><div class="dest-actions">${close}</div>`
-      }
+      if (d.outsideFeed) return title + `<p class="status">No schedule data for ${day}.</p>`
       if (!d.trainsPerDay) {
-        return title + `<p class="status">No direct train from ${escapeHtml(d.from.name)} on ${day}.</p>` +
-          `<div class="dest-actions">${close}</div>${holiday}`
+        return title + `<p class="status">No direct train from ${escapeHtml(d.from.name)} on ${day}.</p>${holiday}`
       }
-      const stat = (value, label) =>
-        `<div class="stat"><span class="stat-value">${escapeHtml(value)}</span><span class="stat-label">${escapeHtml(label)}</span></div>`
+      const stat = (value, label, attrs = '') =>
+        `<div class="stat"${attrs}><span class="stat-value">${escapeHtml(value)}</span><span class="stat-label">${escapeHtml(label)}</span></div>`
       const tiles =
         '<div class="stat-grid">' +
-        stat(d.fastest.duration, `fastest · train ${d.fastest.train}`) +
-        stat(d.median.duration, d.medianPartial ? 'median (first 100 trains)' : 'median') +
-        stat(d.trainsPerDay, d.trainsPerDay === 1 ? 'train that day' : 'trains that day') +
-        stat(`${d.earliest.depart} – ${d.latest.depart}`, 'first – last departure (ET)') +
+        stat(d.fastest.duration, `Fastest · train ${d.fastest.train}`) +
+        stat(d.median.duration, d.medianPartial ? 'Median (first 100 trains)' : 'Median') +
+        stat(d.trainsPerDay, d.trainsPerDay === 1 ? 'Train that day' : 'Trains that day') +
         // B9: an estimate (straight lines between the stops of the train with the most
         // stops), so it is never called the route distance. The title says why.
         (Number.isFinite(d.distance?.miles)
-          ? `<div class="stat" title="Straight lines between the stops of train ${escapeHtml(d.distance.train)}; the track is a few percent longer.">` +
-            `<span class="stat-value">~${escapeHtml(d.distance.miles)} mi</span><span class="stat-label">est., station to station</span></div>`
+          ? stat(`${d.distance.miles} miles`, 'Estimated distance',
+            ` title="Straight lines between the stops of train ${escapeHtml(d.distance.train)}; the track is a few percent longer."`)
           : '') +
+        stat(d.earliest.depart, 'First departure (ET)') +
+        stat(d.latest.depart, 'Last departure (ET)') +
         '</div>'
-      const routes = '<div class="dest-routes">' +
-        d.routes.map((r) => `<span class="pill pill--soft">${escapeHtml(r)}</span>`).join('') + '</div>'
+      const routes = '<div class="dest-routes-block"><p class="dest-eyebrow">Routes</p><div class="dest-routes">' +
+        d.routes.map((r) => `<span class="pill pill--soft">${escapeHtml(r)}</span>`).join('') + '</div></div>'
       const actions = '<div class="dest-actions">' +
+        `<button type="button" class="dest-button" data-action="show-on-map" data-stop="${escapeHtml(d.to.stop_id)}">Show on map</button>` +
         '<a class="dest-link" href="https://www.amtrak.com/" target="_blank" rel="noopener noreferrer">Amtrak.com →</a>' +
-        `<button type="button" class="dest-close" data-action="show-on-map" data-stop="${escapeHtml(d.to.stop_id)}">Show on map</button>` +
-        close + '</div>'
+        '</div>'
       return title + tiles + routes + actions + holiday
     }
 
     // Debounce: each keystroke resets the timer, so the query only fires
     // once the user pauses typing for DEBOUNCE_MS.
-    // One search, two boxes (2026-12-16): card 01's and the see-through bar at the bottom of the
-    // first screen. Each box has its own results list; a station click opens the destination
-    // header in card 01 either way.
+    // One search box since 2026-12-17: the see-through bar at the bottom of the first screen (card 01
+    // lost its own). A station click opens the destination block in card 01.
     function wireSearch(box, list, { onShow = () => {}, onHide = () => {} } = {}) {
       let timer
       box.addEventListener('input', () => {
@@ -465,7 +458,6 @@
       })
     }
 
-    wireSearch(input, results)
     // the bar: its list opens downward; Escape or an empty box closes it
     const heroInput = document.getElementById('hero-q'), heroResults = document.getElementById('hero-results')
     const showHero = () => { heroResults.hidden = false }, hideHero = () => { heroResults.hidden = true }
@@ -482,11 +474,14 @@
     // A station click asks /api/destination for that station, from the home
     // station, today. Only stop_ids go in the URL; the server re-checks both.
     const destination = document.getElementById('destination')
+    const destEmpty = document.getElementById('dest-empty'), destDay = document.getElementById('dest-day')
     let destinationRequest = 0 // so a slow older response can't overwrite a newer one
 
     async function showDestination(stopId) {
       const mine = ++destinationRequest
       destination.hidden = false
+      destEmpty.hidden = true
+      destDay.hidden = true
       destination.innerHTML = '<p class="status">Loading…</p>'
       destination.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
       try {
@@ -494,7 +489,11 @@
         const res = await fetch(`/api/destination?${params}`)
         const data = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(data.error || `Lookup failed (${res.status})`)
-        if (mine === destinationRequest) destination.innerHTML = destinationHtml(data)
+        if (mine === destinationRequest) {
+          destination.innerHTML = destinationHtml(data)
+          destDay.textContent = destinationDay(data)   // textContent: plain text, never HTML
+          destDay.hidden = !destDay.textContent
+        }
       } catch (err) {
         if (mine === destinationRequest) destination.innerHTML = `<p class="status error">Error: ${escapeHtml(err.message)}</p>`
       }
@@ -511,11 +510,6 @@
         mapReady.then((m) => m?.showStation(stopId))
         logEvent('click', { target_type: 'show_on_map', target_id: stopId, result_group: 'destination' })
         return
-      }
-      if (event.target.closest('[data-action="close-destination"]')) {
-        destinationRequest++
-        destination.hidden = true
-        destination.replaceChildren()
       }
     })
 
