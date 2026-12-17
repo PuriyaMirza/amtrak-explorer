@@ -1,6 +1,6 @@
 # Handoff: start here
 
-Updated **2026-12-16**, after the first-screen map phase and an open-items review. Read this, then `CLAUDE.md` (how to work,
+Updated **2026-12-17**, after the mobile redesign (Figma 599:2287) and map/background tuning. Read this, then `CLAUDE.md` (how to work,
 architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse spec).
 
 ## Paste this to start the next session
@@ -15,7 +15,11 @@ architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse sp
   that follows "Your station" (400 mi, 600 in FL/WA/OR) on a globe you can turn, phones framed on
   the land, frosted content sheet, smaller denser dots, no background dots.
 - **Test traffic is tagged** (PR 54, 2026-12-16): `metadata.env` on every events row, `?test` mode.
-- `npm test`: **467 pass**. Live on Vercel (behind SSO).
+- **Mobile redesign: done** (PR 59, 2026-12-17), from the Figma frame "Amtrak Explorer · Mobile (390) ·
+  NYP → DC result" (file `z1KG6ozWc2BW0Eg6SqX5QK`, node 599:2287). Title "Amtrak Explorations"; the
+  floating search bar is the only station search; card 01 "Route Search" (From/To, stat tiles,
+  Routes pills); the Weekend finder loads only after "View weekend trips".
+- `npm test`: **480 pass**. Live on Vercel (behind SSO).
 - **Write-up #1 (roadmap D): paused** after section 2. Draft on `main` in `docs/writeup-1-evals.md`.
 - **Prompt still v6**, eval 42/42 (2026-10-30). Nothing since touched the AI path.
 
@@ -27,6 +31,25 @@ architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse sp
 | #50, #51 | Globe you can turn; phones frame the land ("Florida gap"); smaller, denser dots |
 | #52, #53 | Removed unused map code; no-WebGL map: NYP ring only for NYP, no background dots |
 | #54 | Test-traffic tags in the events log |
+| #55 | Docs: open items refreshed after the 2026-12-16 review |
+| #56 | Search finds stations by our names, nicknames ("NYC", "DC") and their city |
+| #57, #58 | Phone map taller, reaching behind the title and faded under it; tighter title spacing; see-through search bar |
+| #59 | **2026-12-17:** mobile redesign (above) + map tuning, see below |
+| #60 | **2026-12-17:** background darker: `#0f100e` on phones, `#141513` on desktop (was `#191a18`) |
+
+**2026-12-17 in detail (PRs 59–60):**
+- **Laptops:** the globe circle is 600 mi for every station (`WIDE_MILES`), drawn 1.25x bigger
+  (`WIDE_GLOBE_ZOOM`). Phones keep 400 mi (600 in FL/WA/OR).
+- **Phones, first screen:** title and "Your station" centred, title top at 6% of the screen
+  (`6svh`; tried 15% and 10% first); no subtitle.
+- **Phones, map framing** (`dotmap-motion.js`, all tested): drawn 0.88x (`phoneView`); land top
+  pushed up to where the title fade ends (`alignTop`); short wide land zoomed in down to 16 px
+  above the search bar (`fillDown`, width cap 1.7x the screen, zoom cap 3). The fade under the
+  title now ends 20 px below the station line (was 70).
+- **Cards:** rounded (19 px), 24 px titles, no "01" numbers; chips rounded with no check mark
+  (44 px tap area kept); finder strip shows whole Sun–Sat weeks (past days greyed), "Ideal trip
+  length", "Train preferences"; min-hours slider off the card (still read from the URL).
+- **Background:** one variable, `--ground-rgb` in `styles.css`, switches at 761 px wide.
 
 Database changes since 2026-12-13: `station_regions` +10 rows (535; short-named stations, 2026-12-15).
 PR 10 closed as a duplicate of #11 (2026-12-16).
@@ -46,6 +69,11 @@ PR 10 closed as a duplicate of #11 (2026-12-16).
 4. **Structural eval checks:** rewrite schedule cases to assert tool inputs (like v6's
    `toolInputHas`), so they can't drift with wording. Needs an eval run on the Mac.
 5. **Card frost** (paused): pick opacity/blur in the "Card frost lab" artifact.
+6. **Two open map questions from 2026-12-17** (quick, each one constant):
+   - Laptop circle: keep 1.25x (`WIDE_GLOBE_ZOOM`) or try 1.5x, which runs the map under the search bar?
+   - San Diego still leaves ~130 px empty above the search bar on phones (the land ends at the
+     border); let it zoom further (`PHONE_FILL_MAX_WIDTH` above 1.7), at the cost of LA and the
+     eastern stations running off the sides?
 
 Decided 2026-12-16, don't reopen: **RLS on `events` stays** (inert, documented); **no eval "Run
 all" button**; **no-WebGL map stays fixed** (no 2D version).
@@ -158,10 +186,11 @@ build; the write-up proves you can think about quality and measurement.
   through 11:23 PM", while ~21 had already left. The facts were right; the summary sentence
   didn't hang together. Fix if it recurs: a rule like "for how-many questions give total,
   already left and still to come" (prompt v7 + eval). Write-up material (see above).
-- **`.claude/settings.json` narrowed (2026-12-10).** It used to auto-allow every Figma tool
-  (write tools included) and `gh pr merge`, so an injected instruction in repo content or tool
-  output could edit Figma files or merge a PR without a prompt (flagged 2026-10-28). Now only
-  read-only Figma tools run unprompted; merging and Figma edits ask first. Puriya chose this.
+- **`.claude/settings.json`: all Figma tools auto-allowed again (2026-12-17, Puriya's request).**
+  It was narrowed on 2026-12-10 to read-only Figma tools; `"mcp__Figma"` in the allow list now lets
+  every Figma tool, edits included, run without a prompt. **Prompt-injection risk:** an instruction
+  hidden in repo content, a Figma file or a tool result could edit Figma files unprompted. To
+  narrow it again, delete the `"mcp__Figma"` line. `gh pr merge` is still not auto-allowed.
 - **Anthropic key expiry:** the old Vercel key expired after 30 days and silently broke the
   live ask box (401s, visible as error rows in `events`). If it happens again, rotate the
   key in Vercel (Production + Preview), then **redeploy**.
