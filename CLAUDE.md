@@ -169,7 +169,7 @@ event-store.js      insertEvent(sql, fields, tags) — the ONE events insert + c
                     tagMetadata() adds metadata.env (deploymentEnv: VERCEL_ENV, server-side) + test
 ask-log.js          logAsk(sql, ...) — writes the 'ask' events row (never throws,
                     2s timeout); buildAskMetadata() shapes the metadata
-styles.css          almanac theme (Figma 520:1892): dark #0f100e (#191a18 until 2026-12-17), cream ink, 1px hairlines, square
+styles.css          almanac theme (Figma 520:1892): dark #0f100e on phones, #141513 on desktop (min-width 761px; --ground-rgb) (#191a18 until 2026-12-17), cream ink, 1px hairlines, square
                     corners, Cormorant Garamond + Jost, bronze accent. First screen = the fixed dot map
                     with title top left; modules below the fold on a frosted sheet (65% + backdrop blur 8px; solid
                     where unsupported). Old --surface-* names kept, new values
