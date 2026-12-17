@@ -200,11 +200,12 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 @media (max-width: 760px) {
   .card { padding: 20px; }
   /* First screen on phones (2026-12-17 redesign): the title centred, "Your station" centred under
-     it, no subtitle. The station line sits 6 px under the one-line title (122 + 45 + 6). */
-  .hero-head { right: 0; max-width: none; padding-top: 122px; text-align: center; }
+     it, no subtitle. The title's top sits 15% down the screen (svh: the screen with the browser bars
+     showing, vh where svh is unsupported); the station line 6 px under the one-line title (45 + 6). */
+  .hero-head { right: 0; max-width: none; padding-top: 15vh; padding-top: 15svh; text-align: center; }
   h1 { font-size: 40px; line-height: 1.12; }
   .lede { display: none; }
-  .home-station { top: 173px; left: 16px; right: 16px; text-align: center; }
+  .home-station { top: calc(15vh + 51px); top: calc(15svh + 51px); left: 16px; right: 16px; text-align: center; }
   .home-station-picker { left: 0; right: 0; width: auto; }
 }
 

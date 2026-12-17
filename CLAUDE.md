@@ -75,7 +75,7 @@ index.html          search UI + natural-language ask UI + "Your station" picker;
                     the ONLY station & route search since 2026-12-17 (card 01 lost its own box), results
                     open downward (the page scrolls just enough to show them; .hero z-index 2 so the list hangs over the sheet); a station click opens card 01's destination block
                     + 2026-12-17 redesign (Figma 599:2287, "Amtrak Explorer · Mobile (390) · NYP → DC result"): title
-                    "Amtrak Explorations"; phones: title + "Your station" centred, no subtitle; rounded cards (19 px),
+                    "Amtrak Explorations"; phones: title + "Your station" centred, title top at 15% of the screen (15svh), no subtitle; rounded cards (19 px),
                     24 px titles, no "01" numbers; card 01 "Route Search" = From / To, 6 rounded stat tiles (first /
                     last departure split, labelled ET), "Routes" pills, Show on map + Amtrak.com (no Close, no NEC pill),
                     the day top right of the header (#dest-day, textContent)
