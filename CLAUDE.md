@@ -202,7 +202,7 @@ dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18
                     Phones (portrait) frame the land, not the circle (the "Florida gap" fix, 2026-12-15):
                     fitView() zooms (0.7-2x) and aims so landBox() fills the space between the title and
                     the end of the first screen (index.html heroArea(), re-measured once fonts load), then phoneView()
-                    draws it PHONE_MAP_SCALE (0.88) as big, a little zoomed out (2026-12-17);
+                    draws it PHONE_MAP_SCALE (0.88) as big, a little zoomed out, and alignTop() moves the land up so its top meets the end of the title fade (2026-12-17);
                     laptops unchanged. Taller since 2026-12-16 ("B" of a ?map=a|b|c trial): the land may
                     rise to the title's top and run past the sides (pad -90); a CSS mask (.dotmap--fade)
                     fades the dots out under the title and station line (full 20 px below it since 2026-12-17)

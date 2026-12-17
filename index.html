@@ -183,7 +183,7 @@
       map?.style.setProperty('--fade-from', `${Math.round(top)}px`)
       map?.style.setProperty('--fade-mid', `${Math.round(end)}px`)
       map?.style.setProperty('--fade-to', `${Math.round(end + 20)}px`)
-      return { top, bottom, pad: -90 }
+      return { top, bottom, pad: -90, landTop: end + 20 }   // the land's top edge where the fade ends
     }
     const dotmapReady = loadRadiusData().then((d) => { radiusData = d }, () => {})
       .then(() => {

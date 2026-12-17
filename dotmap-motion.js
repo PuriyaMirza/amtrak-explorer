@@ -112,6 +112,31 @@ export function phoneView(view, scale = PHONE_MAP_SCALE) {
   return { ...view, z: Math.max(VIEW_LIMITS.zMin, view.z * scale) }
 }
 
+// Phones, after phoneView (2026-12-17, "push the land up"): move the land up (or down) so its top
+// edge sits at y px, instead of centred, when it is shorter than the space from y to bottom (a wide
+// circle fits by width and used to leave a gap under the title). Zoom unchanged; taller land: as is.
+export function alignTop(view, { W, H, box, y, bottom }) {
+  if (!box || !(y >= 0) || !(bottom > y)) return view
+  for (let i = 0; i < 6; i++) {
+    const { minY, maxY } = boxOnScreen(W, H, box, view)
+    if (maxY - minY > bottom - y) return view
+    const d = minY - y
+    if (Math.abs(d) < 0.5) break
+    const upp = unitsPerPixel(W, H, SETTINGS.tiltDeg, SETTINGS.zoom, view)
+    view = { ...view, y: view.y - d * upp }
+    const r = Math.hypot(view.x, view.y), k = r > VIEW_LIMITS.pan ? VIEW_LIMITS.pan / r : 1
+    view = { ...view, x: view.x * k, y: view.y * k }
+  }
+  return view
+}
+// the land box's corners on screen, in px from the canvas top-left
+function boxOnScreen(W, H, box, view) {
+  const m = viewMatrix(camera({ W, H, ...SETTINGS, view }))
+  const pts = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]].map(([x, y]) => project(m, x, y, 20))
+  const xs = pts.map((p) => (p[0] + 1) / 2 * W), ys = pts.map((p) => (1 - p[1]) / 2 * H)
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
+}
+
 export function fitView({ W, H, box, top, bottom, pad = 16 }) {
   let view = DEFAULT_VIEW
   const fw = W - 2 * pad, fh = bottom - top - 2 * pad
@@ -378,7 +403,8 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
     const a = freeArea()
     if (!a) return DEFAULT_VIEW
     data.box ??= landBox(data)
-    return phoneView(fitView({ W, H, box: data.box, top: a.top, bottom: a.bottom, pad: a.pad ?? 16 }))
+    const fit = phoneView(fitView({ W, H, box: data.box, top: a.top, bottom: a.bottom, pad: a.pad ?? 16 }))
+    return a.landTop == null ? fit : alignTop(fit, { W, H, box: data.box, y: a.landTop, bottom: a.bottom })
   }
   function refit() { if (data && data.globe) { view = baseView(); draw() } }   // e.g. once the title's font has loaded
   const upp = () => unitsPerPixel(W, H, SETTINGS.tiltDeg, SETTINGS.zoom, view)

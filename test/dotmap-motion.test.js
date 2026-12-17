@@ -2,7 +2,7 @@
 // itself needs a browser and is checked by eye (depth-lab.html).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, DEFAULT_VIEW, VIEW_LIMITS, unitsPerPixel, panView, fitView, WIDE_GLOBE_ZOOM, phoneView, PHONE_MAP_SCALE } from '../dotmap-motion.js'
+import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, DEFAULT_VIEW, VIEW_LIMITS, unitsPerPixel, panView, fitView, WIDE_GLOBE_ZOOM, phoneView, PHONE_MAP_SCALE, alignTop } from '../dotmap-motion.js'
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
 
@@ -115,4 +115,17 @@ test('phoneView: phones draw the framed land a little smaller, same aim, never b
   assert.equal(v.z, 1.5 * PHONE_MAP_SCALE)
   assert.deepEqual([v.x, v.y], [40, -20])
   assert.equal(phoneView({ z: VIEW_LIMITS.zMin, x: 0, y: 0 }).z, VIEW_LIMITS.zMin)
+})
+
+test('alignTop: a short land is moved so its top edge sits at y; zoom kept; taller land left alone', () => {
+  const W = 390, H = 844, box = { x0: 300, y0: 450, x1: 1100, y1: 650 }
+  const fit = phoneView(fitView({ W, H, box, top: 51, bottom: 844, pad: -90 }))
+  const v = alignTop(fit, { W, H, box, y: 300, bottom: 844 })
+  assert.equal(v.z, fit.z)
+  const m = viewMatrix(camera({ W, H, ...SETTINGS, view: v }))
+  const ys = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]]
+    .map(([x, y]) => (1 - project(m, x, y, 20)[1]) / 2 * H)
+  assert.ok(Math.abs(Math.min(...ys) - 300) < 2, `top edge at ${Math.min(...ys)}`)
+  assert.deepEqual(alignTop(fit, { W, H, box, y: 166, bottom: 170 }), fit)   // no room: unchanged
+  assert.deepEqual(alignTop(fit, { W, H, box: null, y: 166, bottom: 844 }), fit)
 })
