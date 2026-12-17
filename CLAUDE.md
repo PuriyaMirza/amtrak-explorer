@@ -205,7 +205,7 @@ dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18
                     draws it PHONE_MAP_SCALE (0.88) as big, a little zoomed out (2026-12-17);
                     laptops unchanged. Taller since 2026-12-16 ("B" of a ?map=a|b|c trial): the land may
                     rise to the title's top and run past the sides (pad -90); a CSS mask (.dotmap--fade)
-                    fades the dots out under the title and subtitle
+                    fades the dots out under the title and station line (full 20 px below it since 2026-12-17)
 dotmap-globe.js     the globe (roll lab, 2026-12-15): globeMap(data, stopId) = every US land dot as a unit
                     vector (same texture as dotmap-radius.js, but spacing SP = 5, not 7: denser, picked from the
                     "55% dots, spacing 5" artifact), built once per circle size (400/600 mi) and

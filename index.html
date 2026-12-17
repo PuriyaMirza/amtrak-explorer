@@ -164,7 +164,7 @@
     // Phones (portrait, 2026-12-16, picked "B" from a ?map=a|b|c trial): the map's land may rise
     // to the top of the title and run a little past the screen's sides (pad below 0), so it grows
     // taller; its dots fade out under the words (CSS mask: transparent at the title's top, 20% at
-    // the subtitle's last line, full 70 px below). Laptops: the space under the title, as before.
+    // the subtitle's last line, full 20 px below; 70 until 2026-12-17). Laptops: the space under the title, as before.
     function heroArea() {
       const head = document.querySelector('.hero-head'), hero = document.querySelector('.hero')
       const map = document.querySelector('.dotmap')
@@ -182,7 +182,7 @@
       map?.classList.add('dotmap--fade')
       map?.style.setProperty('--fade-from', `${Math.round(top)}px`)
       map?.style.setProperty('--fade-mid', `${Math.round(end)}px`)
-      map?.style.setProperty('--fade-to', `${Math.round(end + 70)}px`)
+      map?.style.setProperty('--fade-to', `${Math.round(end + 20)}px`)
       return { top, bottom, pad: -90 }
     }
     const dotmapReady = loadRadiusData().then((d) => { radiusData = d }, () => {})
