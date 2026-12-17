@@ -2,7 +2,7 @@
 // itself needs a browser and is checked by eye (depth-lab.html).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, DEFAULT_VIEW, VIEW_LIMITS, unitsPerPixel, panView, fitView, WIDE_GLOBE_ZOOM } from '../dotmap-motion.js'
+import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, DEFAULT_VIEW, VIEW_LIMITS, unitsPerPixel, panView, fitView, WIDE_GLOBE_ZOOM, phoneView, PHONE_MAP_SCALE } from '../dotmap-motion.js'
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
 
@@ -107,4 +107,12 @@ test('laptops: the globe camera starts WIDE_GLOBE_ZOOM closer (a bigger circle),
   const base = { W: 1440, H: 900, tiltDeg: SETTINGS.tiltDeg, motion: 0, zoom: SETTINGS.zoom }
   const near = camera({ ...base, view: { ...DEFAULT_VIEW, z: WIDE_GLOBE_ZOOM } }).dist, far = camera(base).dist
   assert.ok(Math.abs(far / near - WIDE_GLOBE_ZOOM) < 1e-9)
+})
+
+test('phoneView: phones draw the framed land a little smaller, same aim, never below zMin', () => {
+  assert.ok(PHONE_MAP_SCALE < 1 && PHONE_MAP_SCALE >= 0.8)
+  const v = phoneView({ z: 1.5, x: 40, y: -20 })
+  assert.equal(v.z, 1.5 * PHONE_MAP_SCALE)
+  assert.deepEqual([v.x, v.y], [40, -20])
+  assert.equal(phoneView({ z: VIEW_LIMITS.zMin, x: 0, y: 0 }).z, VIEW_LIMITS.zMin)
 })

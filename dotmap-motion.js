@@ -105,6 +105,13 @@ export function camera({ W, H, tiltDeg, motion, zoom = 1, px = 0, py = 0, drift 
 // box: landBox() in map units; top, bottom: that space's edges in px from the canvas top. Solved by
 // a few rounds of "project the box, scale and shift toward the target", since the tilt makes it
 // non-linear. Zoom kept in 0.7..2.
+// Phones: the framed land drawn a little smaller than fitView's fit, so more of it shows
+// (2026-12-17: "slightly more zoomed out"). Same aim; never below zMin.
+export const PHONE_MAP_SCALE = 0.88
+export function phoneView(view, scale = PHONE_MAP_SCALE) {
+  return { ...view, z: Math.max(VIEW_LIMITS.zMin, view.z * scale) }
+}
+
 export function fitView({ W, H, box, top, bottom, pad = 16 }) {
   let view = DEFAULT_VIEW
   const fw = W - 2 * pad, fh = bottom - top - 2 * pad
@@ -371,7 +378,7 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
     const a = freeArea()
     if (!a) return DEFAULT_VIEW
     data.box ??= landBox(data)
-    return fitView({ W, H, box: data.box, top: a.top, bottom: a.bottom, pad: a.pad ?? 16 })
+    return phoneView(fitView({ W, H, box: data.box, top: a.top, bottom: a.bottom, pad: a.pad ?? 16 }))
   }
   function refit() { if (data && data.globe) { view = baseView(); draw() } }   // e.g. once the title's font has loaded
   const upp = () => unitsPerPixel(W, H, SETTINGS.tiltDeg, SETTINGS.zoom, view)
