@@ -10,7 +10,7 @@
   --surface-1: #f3efe8;
   --surface-2: #b8925f;
   --surface-3: #2c2a27;
-  --surface-4: #191a18;
+  --surface-4: #0f100e;
   --accent-1: rgba(184, 146, 95, 0.22);
   --accent-2: #3a3834;
   --error: #e58d7c;
@@ -22,7 +22,7 @@
   --serif: 'Cormorant Garamond', Georgia, serif;
 }
 
-html { min-height: 100%; overflow-x: clip; background-color: #191a18; /* behind the dot map */ }
+html { min-height: 100%; overflow-x: clip; background-color: #0f100e; /* behind the dot map; #191a18 until 2026-12-17 */ }
 * { box-sizing: border-box; }
 body {
   font-family: 'Jost', system-ui, sans-serif; font-weight: 300; color: var(--surface-1);
@@ -62,10 +62,10 @@ h1 { margin: 0; font-family: var(--serif); font-size: clamp(44px, 6vw, 88px); fo
    still shows faintly behind them while the text reads cleanly. No backdrop-filter: solid, as before. */
 .sheet {
   position: relative; z-index: 1; min-height: 60vh;
-  padding: 64px 16px 48px; background: #191a18; border-top: 1px solid var(--accent-2);
+  padding: 64px 16px 48px; background: #0f100e; border-top: 1px solid var(--accent-2);
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .sheet { background: rgba(25, 26, 24, 0.65); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .sheet { background: rgba(15, 16, 14, 0.65); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 }
 .sheet-inner { max-width: 720px; margin: 0 auto; }
 
