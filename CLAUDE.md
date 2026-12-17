@@ -206,7 +206,8 @@ dotmap-globe.js     the globe (roll lab, 2026-12-15): globeMap(data, stopId) = e
                     Unknown stop_id → null, as dotmap-radius.js
 dotmap-radius.js    the globe's data and circle size: 400 mi around "Your station" (picked over 250/300 and
                     over fixed regions, 2026-12-15; 600 mi for FL, WA, OR stations, RADIUS_BY_STATE /
-                    milesFor), parseRadiusData/loadRadiusData. The flat circle map (radiusMap) was removed
+                    milesFor), parseRadiusData/loadRadiusData. Laptops (landscape, innerWidth >= innerHeight): 600 mi
+                    for every station (WIDE_MILES, 2026-12-17); phones unchanged. The flat circle map (radiusMap) was removed
                     2026-12-16; dotmap-globe.js replaced it. Unknown stop_id → default miles (Object.hasOwn).
                     Data in dotmap-radius/: land.json (scripts/dotmap/radius-land.mjs, us-atlas),
                     routes.json + stations.txt ("id,lat,lon,state" from Neon; state from station_regions).

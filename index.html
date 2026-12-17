@@ -155,12 +155,13 @@
     let homeStation = loadHomeStation(localStorage)
     homeButton.textContent = homeStation.name
 
-    // The first-screen map follows the home station: a circle of 400 miles (600 in FL, WA, OR)
+    // The first-screen map follows the home station: a circle of 400 miles (600 in FL, WA, OR;
+    // 600 everywhere on laptops, i.e. landscape screens, since 2026-12-17)
     // around it, on a globe you can turn (dotmap-globe.js: the whole country's dots, built once per
     // circle size from three small files fetched once). The SVG Northeast shows meanwhile; if the
     // files or WebGL are missing, the Northeast map stays as before.
     let dotmap = null, radiusData = null
-    const radiusFor = (stopId) => radiusData && globeMap(radiusData, stopId)
+    const radiusFor = (stopId) => radiusData && globeMap(radiusData, stopId, { wide: innerWidth >= innerHeight })
     // phones: the map fills the space between the title and the end of the first screen (page px)
     // Phones (portrait, 2026-12-16, picked "B" from a ?map=a|b|c trial): the map's land may rise
     // to the top of the title and run a little past the screen's sides (pad below 0), so it grows
