@@ -1,6 +1,7 @@
 {
   "permissions": {
     "allow": [
+      "mcp__Figma",
       "mcp__Figma__whoami",
       "mcp__Figma__create_session",
       "mcp__Figma__get_design_context",

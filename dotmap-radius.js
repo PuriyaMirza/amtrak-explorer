@@ -15,6 +15,8 @@
 export const RADIUS_MILES = 400
 // wider circles where stations are few and far apart (2026-12-15): Florida, Washington, Oregon
 export const RADIUS_BY_STATE = Object.freeze({ FL: 600, WA: 600, OR: 600 })
+// laptops (landscape screens, 2026-12-17): 600 mi for every station; phones keep the rules above
+export const WIDE_MILES = 600
 export const CENTER = [720, 500]   // where the station sits in the 1440x900 map frame
 export const RADIUS_UNITS = 300    // the circle's radius in map units, whatever the miles
 
@@ -30,8 +32,10 @@ export function parseRadiusData(land, routes, stationsTxt) {
   return { land, routes, stations, states, routeCount }
 }
 
-// how far the circle reaches for this station: 600 mi in Florida, Washington and Oregon, else 400
-export function milesFor(data, stopId) {
+// how far the circle reaches for this station: 600 mi in Florida, Washington and Oregon, else 400;
+// wide (a landscape screen): WIDE_MILES everywhere
+export function milesFor(data, stopId, { wide = false } = {}) {
+  if (wide) return WIDE_MILES
   const state = data.states && typeof stopId === 'string' && Object.hasOwn(data.states, stopId) ? data.states[stopId] : null
   return state && Object.hasOwn(RADIUS_BY_STATE, state) ? RADIUS_BY_STATE[state] : RADIUS_MILES
 }

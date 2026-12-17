@@ -18,4 +18,7 @@ test('Florida, Washington and Oregon stations reach 600 miles; everywhere else 4
   for (const id of ['MIA', 'TPA', 'JAX', 'SEA', 'SPK', 'PDX', 'SLM', 'EUG']) assert.equal(milesFor(data, id), 600, id)
   for (const id of ['NYP', 'NOL', 'CHI', 'DEN', 'EMY', 'SAV']) assert.equal(milesFor(data, id), 400, id)
   for (const id of ['NOPE', '__proto__', null]) assert.equal(milesFor(data, id), 400)
+  // laptops (wide): 600 for every station, known or not; phones unchanged above
+  for (const id of ['NYP', 'MIA', 'CHI', 'NOPE']) assert.equal(milesFor(data, id, { wide: true }), 600, id)
+  assert.equal(milesFor(data, 'NYP', { wide: false }), 400)
 })

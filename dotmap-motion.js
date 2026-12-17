@@ -67,6 +67,9 @@ export function visibleWidth(W, H) {
 // The reader's own zoom and pan (two-finger pinch/drag on phones, trackpad pinch and mouse drag on
 // laptops): z multiplies the zoom, x/y move the camera's aim, in world units. Reset on a map switch.
 export const DEFAULT_VIEW = Object.freeze({ z: 1, x: 0, y: 0 })
+// Laptops (landscape) on a globe map: the camera starts this much closer, so the 600 mi circle
+// (dotmap-radius.js WIDE_MILES) draws bigger than the phones' (2026-12-17). Phones use fitView.
+export const WIDE_GLOBE_ZOOM = 1.25   // picked over 1.5 and 1.75, which ran under the search bar and the subtitle at 1440x900
 export const VIEW_LIMITS = Object.freeze({ zMin: 0.7, zMax: 4, pan: 360 })   // pan: how far the aim may wander from the station
 function clampView({ z, x, y }) {
   z = Math.min(VIEW_LIMITS.zMax, Math.max(VIEW_LIMITS.zMin, z))
@@ -102,6 +105,56 @@ export function camera({ W, H, tiltDeg, motion, zoom = 1, px = 0, py = 0, drift 
 // box: landBox() in map units; top, bottom: that space's edges in px from the canvas top. Solved by
 // a few rounds of "project the box, scale and shift toward the target", since the tilt makes it
 // non-linear. Zoom kept in 0.7..2.
+// Phones: the framed land drawn a little smaller than fitView's fit, so more of it shows
+// (2026-12-17: "slightly more zoomed out"). Same aim; never below zMin.
+export const PHONE_MAP_SCALE = 0.88
+export function phoneView(view, scale = PHONE_MAP_SCALE) {
+  return { ...view, z: Math.max(VIEW_LIMITS.zMin, view.z * scale) }
+}
+
+// Phones, after phoneView (2026-12-17, "push the land up"): move the land up (or down) so its top
+// edge sits at y px, instead of centred, when it is shorter than the space from y to bottom (a wide
+// circle fits by width and used to leave a gap under the title). Zoom unchanged; taller land: as is.
+export function alignTop(view, { W, H, box, y, bottom }) {
+  if (!box || !(y >= 0) || !(bottom > y)) return view
+  for (let i = 0; i < 6; i++) {
+    const { minY, maxY } = boxOnScreen(W, H, box, view)
+    if (maxY - minY > bottom - y) return view
+    const d = minY - y
+    if (Math.abs(d) < 0.5) break
+    const upp = unitsPerPixel(W, H, SETTINGS.tiltDeg, SETTINGS.zoom, view)
+    view = { ...view, y: view.y - d * upp }
+    const r = Math.hypot(view.x, view.y), k = r > VIEW_LIMITS.pan ? VIEW_LIMITS.pan / r : 1
+    view = { ...view, x: view.x * k, y: view.y * k }
+  }
+  return view
+}
+// Phones (2026-12-17, "fill the bottom gap"): a wide circle fits by width, so its land is short
+// and leaves empty space above the search bar. Zoom in (keeping the land's top at y) until the land
+// reaches bottom, but never wider than maxW px (the sides may run off screen) and never past z 3.
+export const PHONE_FILL_MAX_WIDTH = 1.7   // x the screen's width
+export const PHONE_FILL_MAX_ZOOM = 3
+export function fillDown(view, { W, H, box, y, bottom, maxW = W * PHONE_FILL_MAX_WIDTH }) {
+  if (!box || !(bottom > y)) return view
+  const z0 = view.z
+  for (let i = 0; i < 8; i++) {   // a few rounds: moving the land changes its size a little (the tilt)
+    const b = boxOnScreen(W, H, box, view)
+    const s = Math.min((bottom - y) / (b.maxY - b.minY), maxW / (b.maxX - b.minX))
+    if (!(Math.abs(s - 1) > 0.005)) break
+    const z = Math.max(z0, Math.min(PHONE_FILL_MAX_ZOOM, view.z * s))
+    if (z === view.z) break
+    view = alignTop({ ...view, z }, { W, H, box, y, bottom })
+  }
+  return view
+}
+// the land box's corners on screen, in px from the canvas top-left
+function boxOnScreen(W, H, box, view) {
+  const m = viewMatrix(camera({ W, H, ...SETTINGS, view }))
+  const pts = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]].map(([x, y]) => project(m, x, y, 20))
+  const xs = pts.map((p) => (p[0] + 1) / 2 * W), ys = pts.map((p) => (1 - p[1]) / 2 * H)
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
+}
+
 export function fitView({ W, H, box, top, bottom, pad = 16 }) {
   let view = DEFAULT_VIEW
   const fw = W - 2 * pad, fh = bottom - top - 2 * pad
@@ -363,11 +416,15 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
   let view = DEFAULT_VIEW
   // where a globe map rests: on phones, its land framed in the free area (fitView); else as before
   function baseView() {
+    if (data && data.globe && W >= H) return { ...DEFAULT_VIEW, z: WIDE_GLOBE_ZOOM }   // laptops: a bigger circle
     if (!data || !data.globe || !freeArea || W >= H) return DEFAULT_VIEW
     const a = freeArea()
     if (!a) return DEFAULT_VIEW
     data.box ??= landBox(data)
-    return fitView({ W, H, box: data.box, top: a.top, bottom: a.bottom, pad: a.pad ?? 16 })
+    const fit = phoneView(fitView({ W, H, box: data.box, top: a.top, bottom: a.bottom, pad: a.pad ?? 16 }))
+    if (a.landTop == null) return fit
+    const top = alignTop(fit, { W, H, box: data.box, y: a.landTop, bottom: a.bottom })
+    return a.landBottom == null ? top : fillDown(top, { W, H, box: data.box, y: a.landTop, bottom: a.landBottom })
   }
   function refit() { if (data && data.globe) { view = baseView(); draw() } }   // e.g. once the title's font has loaded
   const upp = () => unitsPerPixel(W, H, SETTINGS.tiltDeg, SETTINGS.zoom, view)

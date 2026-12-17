@@ -163,6 +163,7 @@ export function mountFilters(root, { initial = DEFAULT_FILTERS, onChange = () =>
     const keys = REGION_KEYS.filter((k) => byKey.has(k) || f.regions.includes(k))
     regionRow.replaceChildren()
     regionLabel.hidden = keys.length === 0
+    regionShown()
     region = chipGroup(regionRow, {
       options: keys.map((k) => ({
         // Labels are our own region names (counts are numbers); textContent anyway.
@@ -177,7 +178,7 @@ export function mountFilters(root, { initial = DEFAULT_FILTERS, onChange = () =>
     })
   }
 
-  const trainLabel = el('p', 'field-label', 'Train')
+  const trainLabel = el('p', 'field-label', 'Train preferences')
   const trainRow = el('div')
   const train = chipGroup(trainRow, {
     options: [
@@ -240,7 +241,7 @@ export function mountFilters(root, { initial = DEFAULT_FILTERS, onChange = () =>
   stayIn.addEventListener('input', () => { f = { ...f, minHours: Number(stayIn.value) }; changed() })
 
   // Max one-way: 1–10 h; the far right (11) means "any".
-  const oneWay = sliderRow('Max one-way travel', ['1h', 'Any'])
+  const oneWay = sliderRow('Max one-way travel time', ['1h', 'Any'])
   const oneWayIn = range(1, MAX_ONE_WAY_HOURS + 1, 'Maximum one-way travel time in hours')
   oneWay.track.append(oneWayIn)
   oneWayIn.addEventListener('input', () => {
@@ -249,7 +250,17 @@ export function mountFilters(root, { initial = DEFAULT_FILTERS, onChange = () =>
     changed()
   })
 
-  root.replaceChildren(regionLabel, regionRow, trainLabel, trainRow, win.row, stay.row, oneWay.row)
+  // 2026-12-17 redesign (Figma 599:2287): "Train preferences" as its own ruled section, then the
+  // two sliders. The min-hours slider is not on the card any more; its state still comes from the
+  // URL (and Reset / an empty-state suggestion can change it), so nothing is filtered unseen:
+  // the "N of M match" line and Reset show whenever it is set.
+  const trainSection = el('div', 'finder-section')
+  trainSection.append(trainLabel, trainRow)
+  const regionSection = el('div', 'finder-section')
+  regionSection.append(regionLabel, regionRow)
+  regionSection.hidden = true
+  function regionShown() { regionSection.hidden = regionLabel.hidden }
+  root.replaceChildren(regionSection, trainSection, win.row, oneWay.row)
 
   // Put the state into the controls (after a change, a suggestion or Reset).
   function render() {

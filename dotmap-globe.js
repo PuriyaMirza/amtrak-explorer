@@ -150,7 +150,7 @@ export function globeLand(data, miles) {
 // -> { globe, stride, dots, miles, scale, home, markers } for this station, or null if unknown.
 // home: the station [lon, lat] (the circle starts centred on it). markers: up to 90 of the busiest
 // stations anywhere, 90+ map units apart and from home, so gold stations roll in with the land.
-export function globeMap(data, stopId, { miles = milesFor(data, stopId) } = {}) {
+export function globeMap(data, stopId, { wide = false, miles = milesFor(data, stopId, { wide }) } = {}) {
   if (typeof stopId !== 'string' || !Object.hasOwn(data.stations, stopId)) return null
   const land = globeLand(data, miles), mpu = miles / RADIUS_UNITS, home = data.stations[stopId]
   const ranked = Object.keys(data.stations).filter((id) => id !== stopId)

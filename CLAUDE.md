@@ -72,8 +72,13 @@ test those on the deployed site, or use `vercel dev`.
 ```
 index.html          search UI + natural-language ask UI + "Your station" picker; no DB client
                     + a floating frosted pill search bar 10% up from the bottom of the first screen (#hero-q, 2026-12-16):
-                    the same station & route search as card 01 (wireSearch(box, list) serves both), results
-                    open downward (the page scrolls just enough to show them; .hero z-index 2 so the list hangs over the sheet); a station click opens card 01's destination header
+                    the ONLY station & route search since 2026-12-17 (card 01 lost its own box), results
+                    open downward (the page scrolls just enough to show them; .hero z-index 2 so the list hangs over the sheet); a station click opens card 01's destination block
+                    + 2026-12-17 redesign (Figma 599:2287, "Amtrak Explorer · Mobile (390) · NYP → DC result"): title
+                    "Amtrak Explorations"; phones: title + "Your station" centred, title top at 6% of the screen (6svh), no subtitle; rounded cards (19 px),
+                    24 px titles, no "01" numbers; card 01 "Route Search" = From / To, 6 rounded stat tiles (first /
+                    last departure split, labelled ET), "Routes" pills, Show on map + Amtrak.com (no Close, no NEC pill),
+                    the day top right of the header (#dest-day, textContent)
 search.js           searchTrains(sql, {query, limit, nicknames}) — SINGLE SOURCE OF TRUTH. nicknames
                     (on for /api/search, off for the ask box's search_trains): also match our display
                     names + STATION_ALIASES ("New York", "NYC", "Back Bay", "DC"; extraStationIds,
@@ -109,8 +114,10 @@ destination.js      destinationSummary(sql, {from, to, date}) — the destinatio
 feed.js             B9: feedInfo(sql) (feed_info row + calendar min/max) and pure feedModel(info, today):
                     "Schedule data: Amtrak GTFS, loaded Oct 11, 2026 · covers …", a pill within 30 days
                     of the end. No imports (browser-safe). Never claims the feed is refreshed
-finder.js           the Weekend finder card (04, B5): 14-day leave-date strip (day-type dots, holiday
-                    ring), trip-length chips + 3+ stepper → back date; one debounced GET /api/weekend,
+finder.js           the Weekend finder card (04, B5): leave-date strip as Sun–Sat calendar weeks (stripWeeks:
+                    14 pickable days + the days before today, shown disabled; holiday ring; day-type dots dropped
+                    2026-12-17), "Ideal trip length" chips + 3+ stepper → back date; nothing loads until "View
+                    weekend trips" is pressed, then changes re-run it: one debounced GET /api/weekend,
                     a one-line result, a 'finder' event. Pure helpers tested in test/finder.test.js;
                     all text via textContent. No "N timetables" count (every day differs; PRD B5)
 trip-cards.js       trip option cards (B1; title "Philadelphia, PA" since B8, stop_id only without a state): tripCardModel/pairRowModel (pure, tested) + renderTripCard
@@ -120,8 +127,9 @@ trip-cards.js       trip option cards (B1; title "Philadelphia, PA" since B8, st
                     loaded on demand via /api/weekend?to=, "Check fares on Amtrak.com". No fares shown.
                     B2: a "Stops" button under each leg → timelineModel (pure, tested) from /api/trip;
                     >8 middle stops fold, +N day pill past midnight and on the last stop
-filters.js          B6 smart filters: Skip Acela / No overnight chips, depart-after/back-before (two
-                    native range thumbs, 15-min steps), min hours, max one-way; "N of M match" + Reset;
+filters.js          B6 smart filters: "Train preferences" Skip Acela / No overnight chips, depart-after/back-before (two
+                    native range thumbs, 15-min steps), max one-way (the min-hours slider is off the card since
+                    2026-12-17; minHours still reads from the URL and Reset clears it); "N of M match" + Reset;
                     state in the page URL (filtersFromQuery: strict shapes only). Empty state ("0 trips")
                     shows the server's suggestions (weekend.js suggestLoosenings) as chips. Pure parts tested
 holidays.js         usFederalHolidays(year) / holidayMap(start, end): computed US federal holidays with
@@ -144,7 +152,8 @@ map.js              the station map (card 03): MapLibre GL JS 6.13.0 (ES module,
                     same preview when opened, + Zoom in. showStation(id) (B9 "Show on map"):
                     fly there, then open its preview. Popups built with textContent +
                     setDOMContent (never HTML). previewModel()/stationsGeoJSON() pure/tested
-chips.js            createChip / chipGroup (multi or single select) — the on/off <button>s for
+chips.js            createChip / chipGroup (multi or single select) — the on/off <button>s for (rounded, drawn 32 px,
+                    44 px tap area via ::after, no check mark since 2026-12-17; filled vs outlined shows the state)
                     filters (PRD §7.1 B0). Labels via textContent, never HTML. Styles: .chip,
                     .chip-row and the pill tones (.pill--soft/--highlight/--accent/--dark)
 home-station.js     DEFAULT_HOME_STATION (NYP) + load/saveHomeStation(localStorage) for
@@ -192,10 +201,11 @@ dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18
                     is real time (dt). Flat maps (dotmap-points.json fallback) pan as before.
                     Phones (portrait) frame the land, not the circle (the "Florida gap" fix, 2026-12-15):
                     fitView() zooms (0.7-2x) and aims so landBox() fills the space between the title and
-                    the end of the first screen (index.html heroArea(), re-measured once fonts load);
+                    the end of the first screen (index.html heroArea(), re-measured once fonts load), then phoneView()
+                    draws it PHONE_MAP_SCALE (0.88) as big, a little zoomed out, alignTop() moves the land up so its top meets the end of the title fade, and fillDown() zooms short wide land in until it reaches 16 px above the search bar (width cap 1.7x the screen, zoom cap 3) (2026-12-17);
                     laptops unchanged. Taller since 2026-12-16 ("B" of a ?map=a|b|c trial): the land may
                     rise to the title's top and run past the sides (pad -90); a CSS mask (.dotmap--fade)
-                    fades the dots out under the title and subtitle
+                    fades the dots out under the title and station line (full 20 px below it since 2026-12-17)
 dotmap-globe.js     the globe (roll lab, 2026-12-15): globeMap(data, stopId) = every US land dot as a unit
                     vector (same texture as dotmap-radius.js, but spacing SP = 5, not 7: denser, picked from the
                     "55% dots, spacing 5" artifact), built once per circle size (400/600 mi) and
@@ -206,7 +216,9 @@ dotmap-globe.js     the globe (roll lab, 2026-12-15): globeMap(data, stopId) = e
                     Unknown stop_id → null, as dotmap-radius.js
 dotmap-radius.js    the globe's data and circle size: 400 mi around "Your station" (picked over 250/300 and
                     over fixed regions, 2026-12-15; 600 mi for FL, WA, OR stations, RADIUS_BY_STATE /
-                    milesFor), parseRadiusData/loadRadiusData. The flat circle map (radiusMap) was removed
+                    milesFor), parseRadiusData/loadRadiusData. Laptops (landscape, innerWidth >= innerHeight): 600 mi
+                    for every station (WIDE_MILES, 2026-12-17), drawn bigger: the globe camera starts WIDE_GLOBE_ZOOM
+                    (1.25, dotmap-motion.js baseView) closer; phones unchanged (fitView). The flat circle map (radiusMap) was removed
                     2026-12-16; dotmap-globe.js replaced it. Unknown stop_id → default miles (Object.hasOwn).
                     Data in dotmap-radius/: land.json (scripts/dotmap/radius-land.mjs, us-atlas),
                     routes.json + stations.txt ("id,lat,lon,state" from Neon; state from station_regions).

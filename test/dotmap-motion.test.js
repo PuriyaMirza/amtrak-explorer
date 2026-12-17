@@ -2,7 +2,7 @@
 // itself needs a browser and is checked by eye (depth-lab.html).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, DEFAULT_VIEW, VIEW_LIMITS, unitsPerPixel, panView, fitView } from '../dotmap-motion.js'
+import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, DEFAULT_VIEW, VIEW_LIMITS, unitsPerPixel, panView, fitView, WIDE_GLOBE_ZOOM, phoneView, PHONE_MAP_SCALE, alignTop, fillDown, PHONE_FILL_MAX_WIDTH, PHONE_FILL_MAX_ZOOM } from '../dotmap-motion.js'
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
 
@@ -100,4 +100,51 @@ test('fitView: a phone frames the land in the space under the title', () => {
 test('fitView: no box or no room keeps the default view', () => {
   assert.deepEqual(fitView({ W: 390, H: 844, box: null, top: 200, bottom: 600 }), DEFAULT_VIEW)
   assert.deepEqual(fitView({ W: 390, H: 844, box: { x0: 500, y0: 300, x1: 900, y1: 700 }, top: 600, bottom: 610 }), DEFAULT_VIEW)
+})
+
+test('laptops: the globe camera starts WIDE_GLOBE_ZOOM closer (a bigger circle), within the zoom limits', () => {
+  assert.ok(WIDE_GLOBE_ZOOM > 1 && WIDE_GLOBE_ZOOM <= VIEW_LIMITS.zMax)
+  const base = { W: 1440, H: 900, tiltDeg: SETTINGS.tiltDeg, motion: 0, zoom: SETTINGS.zoom }
+  const near = camera({ ...base, view: { ...DEFAULT_VIEW, z: WIDE_GLOBE_ZOOM } }).dist, far = camera(base).dist
+  assert.ok(Math.abs(far / near - WIDE_GLOBE_ZOOM) < 1e-9)
+})
+
+test('phoneView: phones draw the framed land a little smaller, same aim, never below zMin', () => {
+  assert.ok(PHONE_MAP_SCALE < 1 && PHONE_MAP_SCALE >= 0.8)
+  const v = phoneView({ z: 1.5, x: 40, y: -20 })
+  assert.equal(v.z, 1.5 * PHONE_MAP_SCALE)
+  assert.deepEqual([v.x, v.y], [40, -20])
+  assert.equal(phoneView({ z: VIEW_LIMITS.zMin, x: 0, y: 0 }).z, VIEW_LIMITS.zMin)
+})
+
+test('alignTop: a short land is moved so its top edge sits at y; zoom kept; taller land left alone', () => {
+  const W = 390, H = 844, box = { x0: 300, y0: 450, x1: 1100, y1: 650 }
+  const fit = phoneView(fitView({ W, H, box, top: 51, bottom: 844, pad: -90 }))
+  const v = alignTop(fit, { W, H, box, y: 300, bottom: 844 })
+  assert.equal(v.z, fit.z)
+  const m = viewMatrix(camera({ W, H, ...SETTINGS, view: v }))
+  const ys = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]]
+    .map(([x, y]) => (1 - project(m, x, y, 20)[1]) / 2 * H)
+  assert.ok(Math.abs(Math.min(...ys) - 300) < 2, `top edge at ${Math.min(...ys)}`)
+  assert.deepEqual(alignTop(fit, { W, H, box, y: 166, bottom: 170 }), fit)   // no room: unchanged
+  assert.deepEqual(alignTop(fit, { W, H, box: null, y: 166, bottom: 844 }), fit)
+})
+
+test('fillDown: a short wide land grows down to bottom, top kept at y, within the width and zoom caps', () => {
+  const W = 390, H = 844, box = { x0: 450, y0: 450, x1: 950, y1: 600 }
+  const measure = (v) => {
+    const m = viewMatrix(camera({ W, H, ...SETTINGS, view: v }))
+    const p = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]].map(([x, y]) => project(m, x, y, 20))
+    const xs = p.map((q) => (q[0] + 1) / 2 * W), ys = p.map((q) => (1 - q[1]) / 2 * H)
+    return { top: Math.min(...ys), h: Math.max(...ys) - Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) }
+  }
+  const start = alignTop(phoneView(fitView({ W, H, box, top: 51, bottom: 844, pad: -90 })), { W, H, box, y: 300, bottom: 690 })
+  const v = fillDown(start, { W, H, box, y: 300, bottom: 690 })
+  const a = measure(start), b = measure(v)
+  assert.ok(v.z > start.z && v.z <= PHONE_FILL_MAX_ZOOM)
+  assert.ok(b.h > a.h, 'land grew taller')
+  assert.ok(b.w <= W * PHONE_FILL_MAX_WIDTH + 2, `width ${b.w}`)
+  assert.ok(b.top + b.h <= 692, 'stays above bottom')
+  assert.ok(Math.abs(b.top - 300) < 3 || v.y === start.y, `top at ${b.top}`)
+  assert.deepEqual(fillDown(start, { W, H, box: null, y: 300, bottom: 690 }), start)
 })

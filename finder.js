@@ -10,8 +10,9 @@
 //     with textContent, never as HTML, so a station name from the database is
 //     always shown as text.
 //
-// Strip markers (option A, Puriya 2026-12-12): a dot per day type (weekday /
-// Saturday / Sunday) and a ring on US federal holidays. No "N timetables"
+// Strip markers: a ring on US federal holidays. (The 2026-12-12 day-type dots were
+// dropped in the 2026-12-17 redesign, Figma 599:2287; the strip is now calendar
+// weeks, Sunday to Saturday, with the days before today shown but not pickable.) No "N timetables"
 // count: in this feed every day has its own set of service ids, so it would
 // always read ~14 and mean nothing.
 import { todayInNewYork, parseIsoDate, addDays, toIso } from './schedule.js'
@@ -61,6 +62,18 @@ export function stripDays(startIso, count = STRIP_DAYS) {
       holiday: holidays.get(date) ?? null,
     }
   })
+}
+
+// The strip as calendar weeks (2026-12-17 redesign): from the Sunday on or before
+// today to the Saturday on or after the last pickable day, so every one of the
+// STRIP_DAYS pickable days is shown. Days before today come back with past: true.
+export function stripWeeks(todayIso, count = STRIP_DAYS) {
+  const today = parseIsoDate(todayIso)
+  const start = addDays(today, -today.getUTCDay())
+  const last = addDays(today, count - 1)
+  const end = addDays(last, 6 - last.getUTCDay())
+  const days = Math.round((end - start) / 86400000) + 1
+  return stripDays(toIso(start), days).map((cell) => ({ ...cell, past: cell.date < todayIso }))
 }
 
 // What a screen reader hears for one day cell.
@@ -138,15 +151,16 @@ export function mountFinder(root, {
   const strip = el('div', 'strip')
   strip.setAttribute('role', 'group')
   strip.setAttribute('aria-label', 'Leave date')
-  const cells = stripDays(today).map((cell) => {
+  const cells = stripWeeks(today).map((cell) => {
     const button = el('button', `strip-day strip-day--${cell.dayType}`)
     button.type = 'button'
     button.dataset.date = cell.date
+    if (cell.past) { button.disabled = true; button.classList.add('strip-day--past') }
     if (cell.holiday) {
       button.classList.add('strip-day--holiday')
       button.title = `${cell.holiday}: holiday schedule may differ (not in our data)`
     }
-    button.append(el('span', 'strip-letter', cell.letter), el('span', 'strip-num', String(cell.day)), el('span', 'strip-dot'))
+    button.append(el('span', 'strip-letter', cell.letter), el('span', 'strip-num', String(cell.day)))
     button.addEventListener('click', () => {
       state.leave = cell.date
       render()
@@ -156,14 +170,14 @@ export function mountFinder(root, {
   })
 
   const legend = el('p', 'strip-legend')
-  for (const [cls, text] of [['weekday', 'Weekday'], ['saturday', 'Saturday'], ['sunday', 'Sunday'], ['holiday', 'Holiday: schedule may differ']]) {
+  for (const [cls, text] of [['holiday', 'Holiday: schedule may differ']]) {
     const item = el('span', `legend-item legend-item--${cls}`)
     item.append(el('span', 'strip-dot'), doc.createTextNode(text))
     legend.append(item)
   }
 
   // Trip length chips + the 3+ stepper
-  const lengthLabel = el('p', 'field-label', 'Trip length')
+  const lengthLabel = el('p', 'field-label', 'Ideal trip length')
   const lengthRow = el('div')
   const stepper = el('div', 'stepper')
   const minus = el('button', 'stepper-button', '−')
@@ -200,7 +214,13 @@ export function mountFinder(root, {
     initial: state.filters,
     onChange: (next) => setFilters(next),
   })
+  // Results wait for this button (2026-12-17 redesign); once pressed, later changes
+  // re-run the search by themselves, as before.
+  const view = el('button', 'finder-view', 'View weekend trips')
+  view.type = 'button'
+  let searched = false
   const matchRow = el('div', 'match-row')
+  matchRow.hidden = true
   const matchText = el('strong', null)
   matchText.setAttribute('aria-live', 'polite')
   const reset = el('button', 'link-button', 'Reset')
@@ -238,8 +258,18 @@ export function mountFinder(root, {
     )
   }
 
-  root.replaceChildren(boxes, strip, legend, lengthLabel, lengthRow, stepper, filterBox, matchRow,
-    summary, holidayNote, empty, cards, showMore, notes)
+  const lengthSection = el('div', 'finder-section')
+  lengthSection.append(lengthLabel, lengthRow, stepper)
+  const results = el('div', 'finder-results')
+  results.append(matchRow, summary, empty, cards, showMore, notes)
+  view.addEventListener('click', () => {
+    searched = true
+    matchRow.hidden = false
+    clearTimeout(timer)
+    search()
+    results.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  })
+  root.replaceChildren(boxes, strip, legend, lengthSection, filterBox, holidayNote, view, results)
 
   // The cards for one result, CARDS_PER_PAGE at a time.
   let shown = 0
@@ -302,7 +332,7 @@ export function mountFinder(root, {
       ? `${tripHolidays.map(({ cell }) => cell.holiday).join(' and ')} ${tripHolidays.length > 1 ? 'are' : 'is'} in this trip. Holiday schedules aren't in our data; confirm on amtrak.com.`
       : ''
     clearTimeout(timer)
-    timer = setTimeout(search, 250) // a quick run of taps sends one request
+    if (searched) timer = setTimeout(search, 250) // a quick run of taps sends one request
   }
 
   async function search() {
