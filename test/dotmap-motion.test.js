@@ -2,7 +2,7 @@
 // itself needs a browser and is checked by eye (depth-lab.html).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, DEFAULT_VIEW, VIEW_LIMITS, unitsPerPixel, panView, fitView } from '../dotmap-motion.js'
+import { SETTINGS, visibleWidth, camera, viewMatrix, project, floorOpacity, FADE, fadeStep, DEFAULT_VIEW, VIEW_LIMITS, unitsPerPixel, panView, fitView, WIDE_GLOBE_ZOOM } from '../dotmap-motion.js'
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
 
@@ -100,4 +100,11 @@ test('fitView: a phone frames the land in the space under the title', () => {
 test('fitView: no box or no room keeps the default view', () => {
   assert.deepEqual(fitView({ W: 390, H: 844, box: null, top: 200, bottom: 600 }), DEFAULT_VIEW)
   assert.deepEqual(fitView({ W: 390, H: 844, box: { x0: 500, y0: 300, x1: 900, y1: 700 }, top: 600, bottom: 610 }), DEFAULT_VIEW)
+})
+
+test('laptops: the globe camera starts WIDE_GLOBE_ZOOM closer (a bigger circle), within the zoom limits', () => {
+  assert.ok(WIDE_GLOBE_ZOOM > 1 && WIDE_GLOBE_ZOOM <= VIEW_LIMITS.zMax)
+  const base = { W: 1440, H: 900, tiltDeg: SETTINGS.tiltDeg, motion: 0, zoom: SETTINGS.zoom }
+  const near = camera({ ...base, view: { ...DEFAULT_VIEW, z: WIDE_GLOBE_ZOOM } }).dist, far = camera(base).dist
+  assert.ok(Math.abs(far / near - WIDE_GLOBE_ZOOM) < 1e-9)
 })

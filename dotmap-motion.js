@@ -67,6 +67,9 @@ export function visibleWidth(W, H) {
 // The reader's own zoom and pan (two-finger pinch/drag on phones, trackpad pinch and mouse drag on
 // laptops): z multiplies the zoom, x/y move the camera's aim, in world units. Reset on a map switch.
 export const DEFAULT_VIEW = Object.freeze({ z: 1, x: 0, y: 0 })
+// Laptops (landscape) on a globe map: the camera starts this much closer, so the 600 mi circle
+// (dotmap-radius.js WIDE_MILES) draws bigger than the phones' (2026-12-17). Phones use fitView.
+export const WIDE_GLOBE_ZOOM = 1.25   // picked over 1.5 and 1.75, which ran under the search bar and the subtitle at 1440x900
 export const VIEW_LIMITS = Object.freeze({ zMin: 0.7, zMax: 4, pan: 360 })   // pan: how far the aim may wander from the station
 function clampView({ z, x, y }) {
   z = Math.min(VIEW_LIMITS.zMax, Math.max(VIEW_LIMITS.zMin, z))
@@ -363,6 +366,7 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
   let view = DEFAULT_VIEW
   // where a globe map rests: on phones, its land framed in the free area (fitView); else as before
   function baseView() {
+    if (data && data.globe && W >= H) return { ...DEFAULT_VIEW, z: WIDE_GLOBE_ZOOM }   // laptops: a bigger circle
     if (!data || !data.globe || !freeArea || W >= H) return DEFAULT_VIEW
     const a = freeArea()
     if (!a) return DEFAULT_VIEW
