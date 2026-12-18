@@ -578,7 +578,10 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
   // 24 fps at rest; while a globe turns, GLOBE_FEEL.fps (60) so it doesn't stutter. Time is real
   // time (dt), so pulses, flicks and the glide home keep their pace at either rate.
   let last = 0
+  // the box no longer matches the size the drawing was made for
+  const sizeChanged = () => canvas.clientWidth !== W || canvas.clientHeight !== H
   function loop(now) {
+    if (visible() && sizeChanged()) resize()   // backstop where ResizeObserver is missing or late
     if (!visible()) { lastNow = 0; last = 0 }   // a fade doesn't jump ahead while nobody can see it
     const fps = moving ? GLOBE_FEEL.fps : FPS_CAP
     if (visible() && now - last >= 1000 / fps - 1) {
@@ -596,6 +599,10 @@ export function startDotmapMotion(canvas, map, source = '/dotmap-points.json', h
     .then((json) => {
       data = json; if (json.markers) stations = json.markers; centreOnHome(); build(); resize()
       addEventListener('resize', resize)
+      // The canvas's box can change size with no window 'resize' event (installed web apps on
+      // iPhone, and the first load while the browser bars settle): the drawing then keeps its old
+      // size and is stretched to the new box ("squished" map, 2026-12-18). Watch the box itself.
+      if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (sizeChanged()) resize() }).observe(canvas)
       if (reduce) { t = 4; draw() } else requestAnimationFrame(loop)
     })
     .catch((err) => { console.warn('dot map 3D off:', err.message); map.classList.remove('gl3d'); canvas.remove() })   // static map stays
