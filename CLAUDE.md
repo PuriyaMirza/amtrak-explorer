@@ -186,7 +186,9 @@ dotmap-motion.js    the first-screen map in WebGL, shallow 3D (depth 8%, tilt 18
                     depth-lab.html; zoom 130%): every dot from dotmap-points.json raised off the dim floor, rail-line
                     ridges, pulses (20 px/s, 120%), stations on stalks; dim floor dots OFF since 2026-12-15
                     (floorOpacity 0; map dots 55% size, mix(1.375, 1.98)); camera drifts and follows the
-                    pointer. 24 fps cap, static buffers; paused when scrolled past or tab hidden; still
+                    pointer. 24 fps cap, static buffers; paused when scrolled past or tab hidden; re-measures the
+                    canvas when its box changes (ResizeObserver + a per-frame check, 2026-12-18: home-screen app
+                    and first load drew a stretched, "squished" map); still
                     frame for reduced motion. No WebGL / no points file = canvas removed, SVG map stays.
                     show(map, home): the bright dots sink to the floor (0.7 s), swap, rise (0.9 s); newest
                     call wins; reduced motion swaps at once. camera()/visibleWidth()/fadeStep() pure, tested.
