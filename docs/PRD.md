@@ -439,8 +439,8 @@ data in the app", trip cards included. No AI in the path; the prompt stays v6.
 - Acela counted 10+ min as late until September 2025; those rows are left out, never mixed in.
 - **Checked:** every figure the running page returned (6,252 card legs, three weekends, eight home stations)
   against a second, separate calculation from the raw files: 0 differences. A separate QA agent reviewed it
-  twice.
-- Fixed on the way: trip cards were too wide on phones under ~385 px, the Route Search buttons under ~360 px.
+  three times, with a calculation of its own (18,596 legs): 0 differences.
+- Fixed on the way: trip cards were too wide on phones under ~385 px, the Route Search buttons under ~375 px.
 
 #### Order and size (guesses)
 

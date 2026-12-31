@@ -10,17 +10,18 @@
 // Neon timetable starts 2026-09-06, after those quarters. The copy used was Amtrak's
 // file of 3 June 2026, from the public Mobility Database.)
 //
-// Run it again when the four quarters have moved past June 2026, then run
-// scripts/check-delays.js: it lists the trains that lose their figure. A timetable change
-// halfway through the quarters is a judgement call: pick weeks from the longer side.
+// Run it again when the four quarters have moved past June 2026 (OTHER_WEEKS below is about
+// that June: go through it first), then run scripts/check-delays.js: it lists the trains
+// that lose their figure. A timetable change halfway through the quarters is a judgement
+// call: pick weeks from the longer side.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// Trains that were on a temporary timetable in those weeks: other weeks of the same file
-// have their usual times.
-//   58, 59     track work: only to Carbondale until June 3, then two hours early. A
-//              timetable of November 2025 has the times of late June.
-//   354, 355   an hour early until July 30. Amtrak's timetable of June 2025 has the times since.
+// Trains that were on temporary times in those weeks: other weeks of the same file have
+// their usual ones. Backed by older timetables only as far as a web search quoted them.
+//   58, 59     only to Carbondale until June 3, then two hours early until June 18-19. A sheet
+//              of November 2025 (railpassengers.org) has the times of late June.
+//   354, 355   an hour early until July 30. A timetable of June 2025 has 354's time since.
 const OTHER_WEEKS = {
   58: ['2026-06-20', '2026-06-30'], 59: ['2026-06-20', '2026-06-30'],
   354: ['2026-08-03', '2026-08-30'], 355: ['2026-08-03', '2026-08-30'],
@@ -48,6 +49,7 @@ const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'frida
 const calendar = new Map(read('calendar.txt').map((c) => [c.service_id, c]))
 function daysRun(serviceId, first, last) {
   const c = calendar.get(serviceId)
+  if (!c) return 0 // only in calendar_dates.txt: single days, never the usual time
   let count = 0
   for (const day = new Date(`${first}T00:00:00Z`); day <= new Date(`${last}T00:00:00Z`); day.setUTCDate(day.getUTCDate() + 1)) {
     const ymd = day.toISOString().slice(0, 10).replaceAll('-', '')

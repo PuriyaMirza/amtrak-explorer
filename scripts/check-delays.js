@@ -10,9 +10,10 @@
 //   3. lists the trains of the coming week that have a record but show no figure, because
 //      they don't arrive at their usual time. Some really have moved. A whole route, or
 //      one train in ten, means usual-times.js is wrong about them.
-//   4. says when usual-times.js comes from outside the four quarters in use.
+//   4. says when usual-times.js comes from outside the four quarters in use: a train that
+//      has moved since would get the figures of its old departure.
 //
-// Exit code 1 when 1 or 3 is wrong, 2 without a database.
+// Exit code 1 when 1, 3 or 4 is wrong, 2 without a database.
 import { neon } from '@neondatabase/serverless'
 import { trainDelays, BAD_ROWS, COUPLED_WITH, MIN_QUARTERS, MIN_PASSENGERS } from '../delays.js'
 import { USUAL_TIMES, USUAL_PERIOD } from '../usual-times.js'
@@ -117,8 +118,10 @@ running.forEach(({ train, route, station, minutes }, i) => {
 })
 const size = ([, h]) => [...h.stations.values()].reduce((a, b) => a + b, 0)
 const tooMany = hidden.size > have.size / 10
-console.log(`3. ${hidden.size} of the coming week's ${have.size} trains with a record show no figure at some or all stations` +
-  (tooMany ? ': TOO MANY, usual-times.js is wrong or too old' : ''))
+console.log(have.size === 0
+  ? '3. NO TRAINS with a record in the coming week: has the timetable ended?'
+  : `3. ${hidden.size} of the coming week's ${have.size} trains with a record show no figure at some or all stations` +
+    (tooMany ? ': TOO MANY, usual-times.js is wrong or too old' : ''))
 for (const [train, h] of [...hidden].sort((a, b) => size(b) - size(a)).slice(0, 30)) {
   console.log(`   ${train.padStart(4)} ${h.route}: ${h.stations.size} stations, ${size([train, h])} passengers. ${h.example}`)
 }
@@ -130,4 +133,4 @@ const inside = quarters[0] <= USUAL_PERIOD.from && USUAL_PERIOD.to <= end
 console.log(`4. usual-times.js: ${USUAL_PERIOD.from} to ${USUAL_PERIOD.to}, ` +
   (inside ? 'inside these quarters' : `NOT inside ${quarters[0]} to ${end}: run scripts/build-usual-times.js`))
 
-process.exitCode = wrong > 0 || tooMany ? 1 : 0
+process.exitCode = wrong > 0 || have.size === 0 || tooMany || !inside ? 1 : 0

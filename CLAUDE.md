@@ -595,8 +595,8 @@ Replaces the old "the tool is too thin" problem, which `find_trains` and `plan_w
   so "the Friday 8am train" can't be told from the Monday one. A train that now arrives an hour or more
   from its June 2026 time, or didn't run then, shows no figure (22 of 621 trains, nearly all Acela; counted
   on the June 2026 copy of the timetable, the live one is newer). A move or a renumbering BEFORE June 2026
-  can't be seen, we have no older timetable (the Norfolk train went from 153 to 155 in early 2026, so both
-  records mix two departures). No record for commuter trains, the 10xx/11xx Regionals, 15xx Surfliners and
+  isn't caught, we only have Amtrak's file of that month (the Norfolk train went from 153 to 155 in early 2026,
+  so both records mix two departures). No record for commuter trains, the 10xx/11xx Regionals, 15xx Surfliners and
   a few Canadian stations.
 
 ---

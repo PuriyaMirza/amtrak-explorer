@@ -99,14 +99,19 @@ test('trainDelays: a train that has moved by an hour or more has no record of it
 })
 
 test('trainDelays: Arizona stops, an hour too late in the winter timetable, keep their record', async () => {
-  setUsualTimes({ 3: { FLG: at(22, 49), ABQ: at(16, 24) } })
-  const delays = { '3|FLG': quarterRows(1000, 900, 120), '3|ABQ': quarterRows(1000, 300, 50) }
+  const arizona = ['BEN', 'FLG', 'KNG', 'MRC', 'TUS', 'WLO', 'YUM']
+  const stops = [...arizona, 'ABQ'] // Albuquerque is right all year
+  setUsualTimes({ 3: Object.fromEntries(stops.map((s) => [s, at(22, 49)])) })
+  const delays = Object.fromEntries(stops.map((s) => [`3|${s}`, quarterRows(1000, 900, 120)]))
   const share = async (station, arrive) => shares(await trainDelays(fakeSql({ delays }), [{ train: '3', station, arrive }]))[0]
-  assert.equal(await share('FLG', '11:09 PM'), '90%', 'October')
-  assert.equal(await share('FLG', '12:09 AM'), '90%', 'January: 80 minutes later in the file')
-  assert.equal(await share('FLG', '12:49 AM'), null, 'two hours later is a move')
-  assert.equal(await share('FLG', '9:40 PM'), null, 'and so is more than an hour earlier')
-  assert.equal(await share('ABQ', '5:44 PM'), null, 'elsewhere 80 minutes is a move')
+  for (const station of arizona) {
+    assert.equal(await share(station, '11:09 PM'), '90%', `${station} in October`)
+    assert.equal(await share(station, '12:09 AM'), '90%', `${station} in January: 80 minutes later in the file`)
+    assert.equal(await share(station, '12:49 AM'), null, `${station}: two hours later is a move`)
+    assert.equal(await share(station, '9:40 PM'), null, `${station}: and so is more than an hour earlier`)
+  }
+  assert.equal(await share('ABQ', '11:09 PM'), '90%')
+  assert.equal(await share('ABQ', '12:09 AM'), null, 'elsewhere 80 minutes is a move')
   setUsualTimes(TIMES)
 })
 
