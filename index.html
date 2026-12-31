@@ -386,7 +386,7 @@
       return block(
         `<p class="dest-delays-line"><strong>${escapeHtml(line.share)}</strong> ${escapeHtml(line.text)}.` +
         (known < trains.length ? ` <span class="meta">Data for ${known} of ${trains.length} trains.</span>` : '') + '</p>' +
-        (least && most ? `<div class="stat-grid">${tile('Fewest passengers late', least)}${tile('Most passengers late', most)}</div>` : '') +
+        (least && most ? `<div class="stat-grid">${tile('Lowest share late', least)}${tile('Highest share late', most)}</div>` : '') +
         (trains.length > 1
           // aria-live off: #destination announces new results, not this table when it opens
           ? `<details class="delay-list" aria-live="off" data-stop="${escapeHtml(d.to.stop_id)}"><summary>Train by train (${trains.length})</summary><table>` +

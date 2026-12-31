@@ -442,6 +442,8 @@ test('B10: a train that has moved shows no figure on the card', async () => {
 test('B10: the note covers "More times" too: Acela is in it even when no card shows a figure for one', async () => {
   const { r } = await finder({}, { delays: { '49|CHI': quarterRows(4000, 400, 60) } })
   assert.match(r.notes.find((n) => n.startsWith('Past delays: ')), /Jul 2025 – Jun 2026, Acela from Oct 2025\./)
+  const skipped = await finder({ skipAcela: true }, { delays: { '49|CHI': quarterRows(4000, 400, 60) } })
+  assert.match(skipped.r.notes.find((n) => n.startsWith('Past delays: ')), /Jul 2025 – Jun 2026\./, 'nothing about Acela for someone who skips it')
 })
 
 test('B10: with `to`, every pair behind "More times" has its delays too', async () => {

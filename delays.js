@@ -48,11 +48,18 @@ export const COUPLED_WITH = { 448: [48], 449: [49], 27: [7], 28: [8], 421: [21, 
 // they count more people as late, so they can't be added to the rest.
 const ACELA_FROM = '2025-10-01'
 
+// Amtrak's timetable file puts these Arizona stops an hour too late from November to March
+// (Kingman to Needles: 0 minutes in January, 60 in October). The trains haven't moved.
+const HOUR_LATE_IN_WINTER = new Set(['BEN', 'FLG', 'KNG', 'MRC', 'TUS', 'WLO', 'YUM'])
+
 function keptItsTime(train, station, arrive) {
   const usual = USUAL_TIMES[train]?.[station]
   if (!Number.isInteger(usual)) return false
-  const shift = Math.abs(clockLabelToMinutes(arrive) - (usual % 1440))
-  return Math.min(shift, 1440 - shift) < MAX_SHIFT // 11:50 PM and 12:10 AM are 20 min apart
+  const near = (minutes) => {
+    const shift = Math.abs(clockLabelToMinutes(arrive) - (minutes % 1440))
+    return Math.min(shift, 1440 - shift) < MAX_SHIFT // 11:50 PM and 12:10 AM are 20 min apart
+  }
+  return near(usual) || (HOUR_LATE_IN_WINTER.has(station) && near(usual + 60))
 }
 
 // trainDelays(sql, arrivals, { acela })

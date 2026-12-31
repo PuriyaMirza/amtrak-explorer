@@ -244,6 +244,13 @@ test('api/destination: preview=1 (the map pins) has the train numbers and looks 
   assert.equal((await get({ preview: 'yes' })).extras, 3, 'anything but 1 is the full answer')
 })
 
+test('B10: a day with a single train has its past delays too', async () => {
+  const sql = fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS.slice(0, 1) }, delays: DELAYS })
+  const { trainsPerDay, delays } = await destinationSummary(sql, { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.equal(trainsPerDay, 1)
+  assert.deepEqual([delays.trains.length, delays.overall.passengers, delays.least], [1, 1000, null])
+})
+
 test('B10: null without trains that day (and no query), and when the lookup fails', async (t) => {
   const quiet = fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS }, delays: DELAYS })
   const none = await destinationSummary(quiet, { from: 'NYP', to: 'BOS', date: '2026-11-01', today: TODAY })

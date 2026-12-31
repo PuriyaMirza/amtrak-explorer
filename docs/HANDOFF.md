@@ -23,7 +23,7 @@ architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse sp
   to June 2026) are in Neon; `delays.js` puts "44% of passengers arrived 15+ min late, by about 46 min" on
   every trip card leg and a "Past delays" block in Route Search. A train that has moved by an hour or more
   since June 2026 shows "Not enough delay data". The ask box doesn't use any of it.
-- `npm test`: **520 pass**. Live on Vercel (behind SSO).
+- `npm test`: **523 pass**. Live on Vercel (behind SSO).
 - **Write-up #1 (roadmap D): paused** after section 2. Draft on `main` in `docs/writeup-1-evals.md`.
 - **Prompt still v6**, eval 42/42 (2026-10-30). Nothing since touched the AI path.
 

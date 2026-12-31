@@ -1,7 +1,7 @@
 // Tests delay-text.js (PRD §7.1 B10): the words for past delays on the cards and in Route Search.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { delayFigures, delayLine, pairDelayText, MIN_LATE, NO_DELAY_DATA } from '../delay-text.js'
+import { delayFigures, delayLine, pairDelayText, NO_DELAY_DATA } from '../delay-text.js'
 
 const d = (passengers, latePassengers, averageMinutes = 0) => ({ passengers, latePassengers, lateMinutes: latePassengers * averageMinutes })
 const ACELA_2150 = { passengers: 20131, latePassengers: 8958, lateMinutes: 409180 } // into Boston, Oct 2025 to Jun 2026
@@ -9,7 +9,7 @@ const ACELA_2150 = { passengers: 20131, latePassengers: 8958, lateMinutes: 40918
 test('delayFigures: rounded once, from the raw counts', () => {
   assert.deepEqual(delayFigures(ACELA_2150), { share: '44%', by: '46 min' }) // 44.498, not 45
   assert.deepEqual(delayFigures(d(1000, 130, 86)), { share: '13%', by: '1h 26m' })
-  assert.deepEqual([59.4, 59.5, 60].map((m) => delayFigures(d(100, 20, m)).by), ['59 min', '1h 0m', '1h 0m'])
+  assert.deepEqual([59.4, 59.5, 60, 111].map((m) => delayFigures(d(100, 20, m)).by), ['59 min', '1h 0m', '1h 0m', '1h 51m'])
 })
 
 test('delayFigures: 0% and 100% only when it is exactly nobody or everybody', () => {
@@ -22,8 +22,8 @@ test('delayFigures: 0% and 100% only when it is exactly nobody or everybody', ()
 
 test('delayFigures: no minutes from a handful of late passengers', () => {
   assert.deepEqual(delayFigures(d(320, 3, 161)), { share: '<1%', by: null }, 'train 699 at Freeport: 3 people, 2h 41m')
-  assert.equal(delayFigures(d(1000, MIN_LATE - 1, 45)).by, null)
-  assert.equal(delayFigures(d(1000, MIN_LATE, 45)).by, '45 min')
+  assert.equal(delayFigures(d(1000, 19, 45)).by, null)
+  assert.equal(delayFigures(d(1000, 20, 45)).by, '45 min')
 })
 
 test('delayLine: a number, "not enough data", or nothing at all', () => {

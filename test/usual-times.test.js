@@ -1,4 +1,4 @@
-// usual-times.js is generated (scripts/build-usual-times.js): check its shape, not its times.
+// usual-times.js is generated (scripts/build-usual-times.js): its shape, and a few known times.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { USUAL_TIMES, USUAL_PERIOD } from '../usual-times.js'
@@ -15,4 +15,14 @@ test('usual-times.js: train number -> station id -> whole minutes', () => {
     }
   }
   assert.ok(USUAL_PERIOD.from < USUAL_PERIOD.to)
+})
+
+// So a file built from the wrong weeks or hours can't slip in. After building it for a new
+// period, check these on amtrak.com, then change them here.
+test('usual-times.js: known arrivals, in Eastern time', () => {
+  const at = (h, m) => h * 60 + m
+  assert.equal(USUAL_TIMES[2150].BOS, at(11, 44))
+  assert.equal(USUAL_TIMES[449].CHI, at(24 + 11, 12), '10:12 AM in Chicago, the next day')
+  assert.equal(USUAL_TIMES[59].NOL, at(24 + 16, 47), 'the City of New Orleans: 3:47 PM there, not its track-work time of early June 2026')
+  assert.equal(USUAL_TIMES[354].PNT, at(24 + 1, 1), 'the Wolverine: nor its temporary time of June and July')
 })

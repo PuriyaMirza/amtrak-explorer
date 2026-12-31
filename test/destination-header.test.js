@@ -157,8 +157,8 @@ const DELAYS = { note: 'Past delays: FRA, Jul 2025 – Jun 2026.', trains: RUNS,
 test('B10: the day in one sentence, the two extremes, every train, where it comes from', () => {
   const out = destinationHtml({ ...BASE, delays: DELAYS })
   assert.match(out, /<p class="dest-eyebrow">Past delays<\/p><p class="dest-delays-line"><strong>39%<\/strong> of passengers arrived 15\+ min late, by about 45 min\. <span class="meta">Data for 3 of 4 trains\.<\/span><\/p>/)
-  assert.match(out, />10%<\/span><span class="stat-label">Fewest passengers late<\/span><span class="stat-label">Train 176, 7:12&nbsp;PM&nbsp;ET</)
-  assert.match(out, />63%<\/span><span class="stat-label">Most passengers late<\/span><span class="stat-label">Train 86, 12:37&nbsp;PM&nbsp;ET</)
+  assert.match(out, />10%<\/span><span class="stat-label">Lowest share late<\/span><span class="stat-label">Train 176, 7:12&nbsp;PM&nbsp;ET</)
+  assert.match(out, />63%<\/span><span class="stat-label">Highest share late<\/span><span class="stat-label">Train 86, 12:37&nbsp;PM&nbsp;ET</)
   // aria-live off: the card around it is a live region, and opening the list shouldn't read out every row
   assert.match(out, /<details class="delay-list" aria-live="off" data-stop="BOS"><summary>Train by train \(4\)</)
   assert.equal(count(out, /<tr><td>/g), 4)

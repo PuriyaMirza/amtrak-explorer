@@ -603,7 +603,9 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters, 
   }
   // Decoration: if the lookup fails the trips still show, without delay lines.
   try {
-    await addDelays(sql, result, pool)
+    // The note is for the whole page, "More times" included: any Acela to choose from counts.
+    const acela = !f.skipAcela && pool.some((p) => [...p.outTrains, ...p.backTrains].some((t) => t.route === 'Acela'))
+    await addDelays(sql, result, acela)
   } catch (err) {
     console.error('trainDelays failed:', err)
     result.incomplete = true
@@ -613,14 +615,12 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters, 
 
 // B10: puts each leg's delay record on it (delays.js), all cards in one query.
 // Out is measured where it arrives (the destination), back at the home station.
-async function addDelays(sql, result, pool) {
+async function addDelays(sql, result, acela) {
   const legs = result.destinations.flatMap((d) =>
     [d.best, ...(d.pairs ?? [])].flatMap(({ out, back }) => [
       { leg: out, station: d.station.stop_id },
       { leg: back, station: result.from.stop_id },
     ]))
-  // The note is for the whole page, "More times" included: any Acela to choose from counts.
-  const acela = pool.some((p) => [...p.outTrains, ...p.backTrains].some((t) => t.route === 'Acela'))
   const { delays, period, note } = await trainDelays(sql,
     legs.map(({ leg, station }) => ({ train: leg.train, station, arrive: leg.arrive })), { acela })
   legs.forEach(({ leg }, i) => { leg.delay = delays[i] })

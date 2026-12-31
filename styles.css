@@ -235,9 +235,10 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 .dest-routes-block .dest-eyebrow { margin-bottom: 12px; }
 .dest-routes { display: flex; flex-wrap: wrap; gap: 6px; }
 .dest-routes .pill { border-radius: 100px; padding: 6px 12px; line-height: 1.4; }
-.dest-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 12px; margin-top: 40px; } /* one under the other below about 330px */
+.dest-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
+.dest-actions > * { flex: 1 1 40%; } /* side by side and equally wide; one under the other where the words don't fit */
 .dest-link, .dest-button {
-  display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px; white-space: nowrap;
   font: inherit; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none;
   color: var(--surface-1); background: transparent; border: 1px solid var(--sky-line); border-radius: 100px; cursor: pointer;
 }

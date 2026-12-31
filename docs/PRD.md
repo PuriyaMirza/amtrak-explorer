@@ -422,21 +422,25 @@ data in the app", trip cards included. No AI in the path; the prompt stays v6.
   times" rows get "15+ min late: 12% out · 30% back". One line above the cards gives the period; the notes
   below say where the numbers come from.
 - **Route Search:** that day's trains added up in one sentence ("Data for 12 of 17 trains."), tiles for the
-  fewest and most passengers late (3+ records), "Train by train (17)" closed list (`click`, `target_type`
+  lowest and highest share late (3+ records), "Train by train (17)" closed list (`click`, `target_type`
   `delay_list`), the source note.
 - **"Not enough delay data"** below 2 quarters or 100 passengers at the station, and for a train that now
   arrives an hour or more from its usual time. A number outlives its time: Acela 2265 left Boston at 9:25 AM
   until June 2026 and at 11:10 since, and its record is about the 9:25. The usual times come from Amtrak's
-  public timetable file of June 2026 (`usual-times.js`). On that copy of the timetable 424 of 621 trains have
-  a figure; 24 have a record but no figure, because they moved or didn't run in June 2026 (one-day specials
+  public timetable file of June 2026 (`usual-times.js`). On that copy of the timetable 426 of 621 trains have
+  a figure; 22 have a record but no figure, because they moved or didn't run in June 2026 (one-day specials
   like train 1003 among them); the rest have too little data.
+- **Two exceptions, found by QA:** trains 58, 59, 354 and 355 were on temporary timetables in early June, so
+  their usual times come from later weeks; and seven Arizona stops, which the feed puts an hour too late in
+  winter, may be an hour off.
 - **Minutes only on 20+ late passengers;** below that one bad day decides (3 people: "by about 2h 41m").
 - **Seven rows of the file can't be right** (train 1689 at one stop: 3,126 min late, 0 at the next) and are
   left out by name (`BAD_ROWS`). `scripts/check-delays.js` finds new ones after each load.
 - Acela counted 10+ min as late until September 2025; those rows are left out, never mixed in.
-- **Checked:** every figure the running page returns (6,922 card legs, three weekends, four home stations)
-  against a second, separate calculation from the raw files: 0 differences. A separate QA agent reviewed it.
-- Fixed on the way: trip cards were too wide on phones under ~385 px, the Route Search buttons at 320 px.
+- **Checked:** every figure the running page returned (6,252 card legs, three weekends, eight home stations)
+  against a second, separate calculation from the raw files: 0 differences. A separate QA agent reviewed it
+  twice.
+- Fixed on the way: trip cards were too wide on phones under ~385 px, the Route Search buttons under ~360 px.
 
 #### Order and size (guesses)
 
