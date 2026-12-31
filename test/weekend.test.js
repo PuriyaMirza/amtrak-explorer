@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { planWeekend, TRAIN_LIST_LIMIT, DEFAULT_PAIR_LIMIT } from '../weekend.js'
 import { clockLabelToMinutes } from '../schedule.js'
 import { askQuestion, WEEKEND_PAIR_MAX } from '../ask-core.js'
-import { fakeAnthropic, fakeSql, toolUseFor, textResponse } from './helpers.js'
+import { fakeAnthropic, fakeSql, toolUseFor, textResponse, quarterRows } from './helpers.js'
 
 // ---------------------------------------------------------------------------
 // Fixtures. Leg rows have the shape the legs query in schedule.js returns (see
@@ -358,7 +358,7 @@ test('plan_weekend through askQuestion: real pairs go back to the model, rowCoun
 test('B10: past delays stay out of the ask box (browse screen only: prompt v6 and its eval results still hold)', async () => {
   const stops = [...STOPS, { stop_id: 'BOS', stop_name: 'Boston South Station', stop_timezone: 'America/New_York' }]
   const legs = { 'NYP>BOS': [leg('2153', 'Acela', hms(17, 0), hms(20, 40), only('friday'))], 'BOS>NYP': [leg('2190', 'Acela', hms(15, 0), hms(18, 45), only('sunday'))] }
-  const delays = { '2153|BOS': { passengers: 1000, late_passengers: 440, late_minutes: 20240 }, '2190|NYP': { passengers: 1000, late_passengers: 1, late_minutes: 20 } }
+  const delays = { '2153|BOS': quarterRows(1000, 440, 46), '2190|NYP': quarterRows(1000, 40, 20) }
   const sql = fakeSql({ stops, legs, delays })
   const anthropic = fakeAnthropic([
     toolUseFor('plan_weekend', { from: 'NYP', to: 'BOS', outDate: '2026-09-18', returnDate: '2026-09-20' }),

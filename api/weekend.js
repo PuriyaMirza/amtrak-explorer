@@ -85,8 +85,9 @@ export function createHandler({ makeSql }) {
       const home = await resolveHomeStation(sql, q.from)
       const data = await planWeekendAll(sql, { from: home.stop_id, outDate: q.out, returnDate: q.back, filters: q.filters, to: q.to })
       // Results only change when the schedule data does: let Vercel's edge
-      // cache each distinct URL for an hour.
-      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400')
+      // cache each distinct URL for an hour. Not an answer that misses its
+      // regions or delays because a lookup failed: the next request tries again.
+      if (!data.incomplete) res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400')
       return res.status(200).json(data)
     } catch (err) {
       // planWeekendAll's own messages are about the request (dates too far

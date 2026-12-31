@@ -235,7 +235,7 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 .dest-routes-block .dest-eyebrow { margin-bottom: 12px; }
 .dest-routes { display: flex; flex-wrap: wrap; gap: 6px; }
 .dest-routes .pill { border-radius: 100px; padding: 6px 12px; line-height: 1.4; }
-.dest-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 40px; }
+.dest-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 12px; margin-top: 40px; } /* one under the other below about 330px */
 .dest-link, .dest-button {
   display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; white-space: nowrap;
   font: inherit; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none;
@@ -376,6 +376,7 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 .trip-time:last-child { margin-left: auto; } /* still on the right when it wraps */
 .trip-line { flex: 1; height: 1px; background: var(--sky-border); }
 .trip-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.trip-sub span:last-child { white-space: nowrap; } /* "1h 28m" stays whole on narrow phones */
 .trip-delay { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--sky-ink); } /* past delays (B10) */
 .trip-delay strong { font-weight: 400; color: #d9b98a; font-variant-numeric: tabular-nums; }
 .trip-stay { display: flex; justify-content: space-between; font-size: 13px; margin-top: 16px; }
@@ -401,6 +402,7 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 .trip-pair--best { background: var(--accent-1); }
 .trip-pair-legs { display: grid; flex: 1 1 220px; }
 .trip-pair-delays { font-size: 12px; color: var(--muted); }
+.finder-results .answer-note:empty { display: none; }
 .finder-notes { margin: 14px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
 
 /* ---- Leg timeline (trip cards, B2) ---- */

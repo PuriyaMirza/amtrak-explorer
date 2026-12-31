@@ -21,8 +21,9 @@ architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse sp
   Routes pills); the Weekend finder loads only after "View weekend trips".
 - **Past delays: built** (PR 63, 2026-12-31; PRD §7.1 B10). Four quarters of official FRA figures (July 2025
   to June 2026) are in Neon; `delays.js` puts "44% of passengers arrived 15+ min late, by about 46 min" on
-  every trip card leg and a "Past delays" block in Route Search. The ask box doesn't use them.
-- `npm test`: **507 pass**. Live on Vercel (behind SSO).
+  every trip card leg and a "Past delays" block in Route Search. A train that has moved by an hour or more
+  since June 2026 shows "Not enough delay data". The ask box doesn't use any of it.
+- `npm test`: **520 pass**. Live on Vercel (behind SSO).
 - **Write-up #1 (roadmap D): paused** after section 2. Draft on `main` in `docs/writeup-1-evals.md`.
 - **Prompt still v6**, eval 42/42 (2026-10-30). Nothing since touched the AI path.
 
@@ -83,7 +84,8 @@ PR 10 closed as a duplicate of #11 (2026-12-16).
 
 7. **Past delays, next steps** (either, or neither):
    - Let the ask box answer "how late is the 8am to Boston?": a new tool, prompt v7 and an eval run.
-   - Add July to September 2026 once the FRA has it: Puriya downloads the file by hand, Claude loads it.
+   - Add July to September 2026 once the FRA has it: Puriya downloads the file by hand, Claude loads it
+     and runs `node scripts/check-delays.js`.
 
 Decided 2026-12-16, don't reopen: **RLS on `events` stays** (inert, documented); **no eval "Run
 all" button**; **no-WebGL map stays fixed** (no 2D version).

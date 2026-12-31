@@ -202,6 +202,8 @@ export function mountFinder(root, {
   const summary = el('p', 'finder-summary')
   summary.setAttribute('aria-live', 'polite')
   const holidayNote = el('p', 'answer-note')
+  // B10: what the cards' delay lines cover, said before the first one (the source is in the notes)
+  const delayPeriod = el('p', 'answer-note')
   const cards = el('div', 'trip-list')
   const showMore = el('button', 'trip-show-more')
   showMore.type = 'button'
@@ -261,7 +263,7 @@ export function mountFinder(root, {
   const lengthSection = el('div', 'finder-section')
   lengthSection.append(lengthLabel, lengthRow, stepper)
   const results = el('div', 'finder-results')
-  results.append(matchRow, summary, empty, cards, showMore, notes)
+  results.append(matchRow, summary, delayPeriod, empty, cards, showMore, notes)
   view.addEventListener('click', () => {
     searched = true
     matchRow.hidden = false
@@ -281,6 +283,7 @@ export function mountFinder(root, {
     shown = 0
     cards.replaceChildren()
     notes.replaceChildren(...(result.notes ?? []).map((n) => el('li', null, n)))
+    delayPeriod.textContent = result.delayPeriod ? `Past delays: ${result.delayPeriod}, all days of the week together.` : ''
     nextPage()
   }
   function nextPage() {
@@ -356,6 +359,7 @@ export function mountFinder(root, {
       empty.hidden = true
       cards.replaceChildren()
       notes.replaceChildren()
+      delayPeriod.textContent = ''
       showMore.hidden = true
     }
   }

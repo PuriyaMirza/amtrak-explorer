@@ -10,6 +10,7 @@ import {
 } from '../map.js'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fakeDoc, byClass, settle } from './helpers.js'
 
 const EVIL = '<img src=x onerror=alert(1)>'
 const STATIONS = [
@@ -27,23 +28,6 @@ const PHL_SUMMARY = {
   earliest: { depart: '12:20 AM' }, latest: { depart: '11:23 PM' },
   routes: ['Northeast Regional', 'Acela', 'Keystone Service', 'Cardinal', 'Palmetto'],
 }
-
-// ---- a tiny fake document: just enough DOM for map.js ----
-class FakeNode {
-  constructor(tag) { this.tag = tag; this.children = []; this.className = ''; this.listeners = {}; this._text = null; this.open = false }
-  set textContent(t) { this._text = String(t); this.children = [] }
-  get textContent() { return this._text ?? this.children.map((c) => c.textContent).join(' ') }
-  // innerHTML must never be used: make any use of it fail loudly.
-  set innerHTML(_) { throw new Error('innerHTML used') }
-  append(...nodes) { this.children.push(...nodes) }
-  replaceChildren(...nodes) { this.children = nodes; this._text = null }
-  addEventListener(type, fn) { this.listeners[type] = fn }
-  find(pred) { if (pred(this)) return this; for (const c of this.children) { const f = c.find?.(pred); if (f) return f } return null }
-  findAll(pred, out = []) { if (pred(this)) out.push(this); for (const c of this.children) c.findAll?.(pred, out); return out }
-}
-const fakeDoc = { createElement: (tag) => new FakeNode(tag) }
-const byClass = (name) => (n) => n.className === name
-const settle = () => new Promise((r) => setTimeout(r, 0))
 
 // ---- pure helpers ----
 
@@ -328,4 +312,10 @@ test('B9 showStation: flies to the station, then opens its preview like a tap', 
   // unknown ids and the home station (no preview from itself) do nothing
   assert.equal(ctl.showStation('ZZZ'), false)
   assert.equal(ctl.showStation('NYP'), false)
+})
+
+test('index.html asks for the light answer (preview=1) for a pin, and only there', () => {
+  const html = readFileSync(join(import.meta.dirname, '..', 'index.html'), 'utf8')
+  assert.match(html, /loadPreview: async \(stopId\) => \{\s*const params = new URLSearchParams\(\{ to: stopId, from: homeStation\.stop_id, preview: '1' \}\)/)
+  assert.equal(html.split("preview: '1'").length, 2)
 })

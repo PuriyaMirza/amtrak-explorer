@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { planWeekend, planWeekendAll, normalizeFinderFilters, FINDER_MAX_NIGHTS, MIN_AWAY_MINUTES } from '../weekend.js'
 import { findDirectTrainsAll } from '../schedule.js'
 import { createHandler, parseFinderQuery } from '../api/weekend.js'
-import { fakeSql, mockRes } from './helpers.js'
+import { fakeSql, mockRes, quarterRows, setUsualTimes } from './helpers.js'
 
 // 2026-09-18 is a Friday, 2026-09-20 a Sunday (both inside the feed).
 const FRI = '2026-09-18'
@@ -208,6 +208,7 @@ test('api/weekend: 200 with results and an edge-cache header', async () => {
   assert.equal(res.statusCode, 200)
   assert.deepEqual(res.body.destinations.map((d) => d.station.stop_id), ['PHL', 'CHI'])
   assert.match(res.headers['cache-control'], /s-maxage=3600/)
+  assert.ok(!('incomplete' in res.body))
   // maxOneWay is in hours: Chicago (18h) goes, Philadelphia stays.
   const short = await get({ out: FRI, back: SUN, skipAcela: '1', maxOneWay: '10' })
   assert.deepEqual(short.body.destinations.map((d) => d.station.stop_id), ['PHL'])
@@ -409,11 +410,13 @@ test('B2: finder pairs carry the trip id when the rows have one; the ask tool ne
 // ---- B10: past delays on each leg ----
 
 const BOS_DELAYS = {
-  '2153|BOS': { passengers: 1000, late_passengers: 440, late_minutes: 440 * 46 }, // out: arrives in Boston
-  '2190|NYP': { passengers: 2000, late_passengers: 100, late_minutes: 3000 }, //     back: arrives home
-  '2153|NYP': { passengers: 9, late_passengers: 9, late_minutes: 9 }, // wrong ends: must not be used
-  '2190|BOS': { passengers: 9, late_passengers: 9, late_minutes: 9 },
+  '2153|BOS': quarterRows(1000, 440, 46), // out: arrives in Boston at 8:40 PM
+  '2190|NYP': quarterRows(2000, 100, 30), // back: arrives home at 6:45 PM
+  '2153|NYP': quarterRows(400, 400, 99), // wrong ends: must not be used
+  '2190|BOS': quarterRows(400, 400, 99),
 }
+const evening = { 2153: { BOS: 20 * 60 + 40, NYP: 20 * 60 + 40 }, 2190: { NYP: 18 * 60 + 45, BOS: 18 * 60 + 45 } }
+setUsualTimes({ ...evening, 49: { CHI: 9 * 60 + 45 } })
 const delayQueries = (sql) => sql.calls.filter((c) => c.text.includes('/* train delays */'))
 
 test('B10: out is measured at the destination, back at the home station, all cards in one query', async () => {
@@ -424,6 +427,21 @@ test('B10: out is measured at the destination, back at the home station, all car
   assert.deepEqual([best.CHI.out.delay, best.CHI.back.delay], [null, null], 'no record: null, so the card says so')
   assert.equal(delayQueries(sql).length, 1)
   assert.equal(r.notes.filter((n) => n.startsWith('Past delays: ')).length, 1)
+  assert.equal(r.delayPeriod, 'Jul 2025 – Jun 2026')
+})
+
+test('B10: a train that has moved shows no figure on the card', async () => {
+  setUsualTimes({ ...evening, 2153: { BOS: 14 * 60 } }) // used to arrive at 2:00 PM
+  const { r } = await finder({}, { delays: BOS_DELAYS })
+  const { best } = r.destinations.find((d) => d.station.stop_id === 'BOS')
+  assert.equal(best.out.delay, null)
+  assert.equal(best.back.delay.passengers, 2000)
+  setUsualTimes({ ...evening, 49: { CHI: 9 * 60 + 45 } })
+})
+
+test('B10: the note covers "More times" too: Acela is in it even when no card shows a figure for one', async () => {
+  const { r } = await finder({}, { delays: { '49|CHI': quarterRows(4000, 400, 60) } })
+  assert.match(r.notes.find((n) => n.startsWith('Past delays: ')), /Jul 2025 – Jun 2026, Acela from Oct 2025\./)
 })
 
 test('B10: with `to`, every pair behind "More times" has its delays too', async () => {
@@ -436,7 +454,9 @@ test('B10: with `to`, every pair behind "More times" has its delays too', async 
 })
 
 test('B10: no data anywhere, or nothing that matches: no note, and no query for zero trips', async () => {
-  assert.ok(!(await finder({})).r.notes.some((n) => n.startsWith('Past delays')))
+  const { r } = await finder({})
+  assert.ok(!r.notes.some((n) => n.startsWith('Past delays')))
+  assert.equal(r.delayPeriod, null)
   const none = await finder({ maxOneWayMinutes: 61 }, { delays: BOS_DELAYS })
   assert.equal(none.r.matched, 0)
   assert.equal(delayQueries(none.sql).length, 0)
@@ -449,4 +469,24 @@ test('B10: the delay lookup failing costs only the delay lines', async (t) => {
   assert.ok(r.destinations.every((d) => !('delay' in d.best.out) && !('delay' in d.best.back)), 'no key: the card shows nothing')
   assert.ok(!r.notes.some((n) => n.startsWith('Past delays')))
   assert.equal(log.mock.callCount(), 1, 'but it is logged')
+})
+
+test('api/weekend: an answer without its delays or regions is not kept by the edge cache', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const headersWith = async (sql) => {
+    const res = mockRes()
+    await createHandler({ makeSql: () => sql })({ method: 'GET', query: { out: FRI, back: SUN } }, res)
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.matched, 3, 'the trips are there')
+    return res.headers
+  }
+  const base = { stops: STOPS, fanOut: FAN_OUT, delays: BOS_DELAYS }
+  assert.ok('cache-control' in await headersWith(fakeSql(base)))
+  assert.ok(!('cache-control' in await headersWith(fakeSql({ ...base, delaysFail: 'boom' }))))
+  const working = fakeSql(base)
+  const noRegions = async (strings, ...values) => {
+    if (strings.join('?').includes('from station_regions')) throw new Error('boom')
+    return working(strings, ...values)
+  }
+  assert.ok(!('cache-control' in await headersWith(noRegions)))
 })

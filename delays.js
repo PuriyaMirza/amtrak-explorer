@@ -1,127 +1,133 @@
-// Past delays (PRD §7.1 B10): how often a train got its passengers in late, for
-// the trip cards and Route Search. The numbers are the FRA's (Federal Railroad
-// Administration) quarterly Station Performance Metric, loaded by hand into
-// fra_station_performance (sql/004).
+// Past delays (PRD §7.1 B10), the server half: how late each train got its passengers
+// in, for the trip cards and Route Search. The words are in delay-text.js.
 //
-//   trainDelays(sql, arrivals)   ONE fixed query, however many trains
-//   dayDelays(sql, trains, to)   Route Search: a day's trains into one station
-//   delayFigures, delayLine, pairDelayText   PURE: the words the page shows
+// The numbers are the FRA's (Federal Railroad Administration) quarterly Station
+// Performance Metric, loaded by hand into fra_station_performance (sql/004). Per train
+// number, station and quarter: how many passengers got off, how many of them were 15+
+// minutes late, and by how many minutes on average.
 //
-// No imports, so the browser can load this file for the wording (like feed.js).
+//   trainDelays(sql, arrivals)     ONE fixed query, however many trains
+//   dayDelays(sql, trains, to)     Route Search: a day's trains into one station
 //
-// What the numbers can and can't say. Keep any new wording inside these lines:
-//   - a share of the PASSENGERS who got off there, not of the trains
-//   - "by about 46 min" counts LATE passengers only; it is not the average delay
-//   - every day of the week together (the FRA doesn't split them)
-//   - matched by train number; that train's times may have changed since
+// The query only fetches rows. Which rows count, and when there is enough to show, is
+// plain JS below, so `npm test` covers it without a database.
 //
 // Browse screen only. Nothing here reaches the ask box or its prompt.
+import { clockLabelToMinutes } from './schedule.js'
+import { delayFigures } from './delay-text.js'
+import { USUAL_TIMES } from './usual-times.js'
 
-// When there is too little to go on, the page says "Not enough delay data" instead
-// of a number. All three limits have to be met:
+// The page says "Not enough delay data" unless all three hold:
 //   MIN_QUARTERS     one quarter can mislead: Acela 2150 into Boston was 28% late in
 //                    one and 85% in the next
-//   MIN_BUSIEST      a quarter only counts if this many passengers got off at the
-//                    train's busiest station, i.e. if the train ran regularly in it.
-//                    Special numbers used for a day or two stay under 300 (1003, a
-//                    renumbered Southwest Chief: two trips, "38% late, by 13h 43m")
-//   MIN_PASSENGERS   at the station itself, over the whole period
+//   MIN_PASSENGERS   got off at that station over the whole period
+//   MAX_SHIFT        the train still arrives within an hour of its usual time in that
+//                    period (usual-times.js). Numbers move to other departures: Acela
+//                    2265 left Boston at 9:25 AM until June 2026, at 11:10 since, and its
+//                    record is about the 9:25. A number without a usual time (special
+//                    trains, numbers brought back later) gets no figure either.
 export const MIN_QUARTERS = 2
-export const MIN_BUSIEST = 300
 export const MIN_PASSENGERS = 100
+export const MAX_SHIFT = 60 // minutes
 
-// Trains that run coupled to another one for part of the way. On that stretch the
-// FRA counts everybody under the main number, so the record is there: 449 from
-// Boston reaches Chicago as part of 49. Tried in this order, after its own number.
-const COUPLED_WITH = { 448: [48], 449: [49], 27: [7], 28: [8], 421: [21, 1], 422: [2, 22] }
+// Rows of the FRA's file that can't be right, so they are left out: an average of 2+
+// hours, at least 4 times that of the stops just before and after. In spring 2026 train
+// 184 was 34 min late at Back Bay and, seven minutes on, 204 min at South Station.
+// scripts/check-delays.js looks for new ones after each load.
+export const BAD_ROWS = new Set([
+  '66|PHL|2025-07-01', '66|PHL|2025-10-01', '748|SAC|2025-10-01', '1689|SAO|2026-01-01',
+  '95|PVD|2026-04-01', '184|PVD|2026-04-01', '184|BOS|2026-04-01',
+])
 
-const numbersFor = (train) =>
-  /^\d{1,6}$/.test(String(train)) ? [Number(train), ...(COUPLED_WITH[Number(train)] ?? [])] : []
+// Trains that run coupled to another one for part of the way. On that stretch the FRA
+// counts everybody under the main number, so the record is there: 449 from Boston
+// reaches Chicago as part of 49. Tried in this order, after its own number.
+export const COUPLED_WITH = { 448: [48], 449: [49], 27: [7], 28: [8], 421: [21, 1], 422: [2, 22] }
 
-// trainDelays(sql, arrivals)
-//   arrivals   [{ train, station }]: a train number and the stop_id where the
-//              traveler gets OFF (the destination going out, home coming back)
+// Acela counted as late from 10 minutes until September 2025. Those rows are left out:
+// they count more people as late, so they can't be added to the rest.
+const ACELA_FROM = '2025-10-01'
+
+function keptItsTime(train, station, arrive) {
+  const usual = USUAL_TIMES[train]?.[station]
+  if (!Number.isInteger(usual)) return false
+  const shift = Math.abs(clockLabelToMinutes(arrive) - (usual % 1440))
+  return Math.min(shift, 1440 - shift) < MAX_SHIFT // 11:50 PM and 12:10 AM are 20 min apart
+}
+
+// trainDelays(sql, arrivals, { acela })
+//   arrivals   [{ train, station, arrive }]: a train number, the stop_id where the traveler
+//              gets OFF (the destination going out, home coming back) and the time there
+//              ("11:44 AM", as findDirectTrains writes it)
+//   acela      does the page list an Acela? Then the note says from when they count
 //
-// Returns { find, note }:
-//   find(train, station) → { passengers, latePassengers, lateMinutes }, or null
-//     when there isn't enough data. Raw counts, so records can be added up and
-//     are rounded once, in delayFigures. lateMinutes = the late passengers'
-//     minutes added together.
-//   note → where the numbers come from (delayNote), or null when nothing matched
+// Returns { delays, period, note }:
+//   delays   one per arrival, in the same order: { passengers, latePassengers, lateMinutes }
+//            (raw counts, so records can be added up and are rounded once, in
+//            delay-text.js) or null when there isn't enough data
+//   period   'Jul 2025 – Jun 2026', or null when no arrival has a record
+//   note     where the numbers come from, or null likewise
 //
-// The newest four quarters in the table, so loading a new file moves the window
-// by itself. Rows with the 10-minute limit (Acela until September 2025) are left
-// out: they count more passengers as late, so they can't be added to the rest.
-export async function trainDelays(sql, arrivals) {
-  const wanted = new Map()
-  for (const { train, station } of arrivals) {
-    for (const number of numbersFor(train)) wanted.set(`${number}|${station}`, [number, station])
-  }
-  if (wanted.size === 0) return { find: () => null, note: null }
-  const trains = [...wanted.values()].map(([number]) => number)
-  const stations = [...wanted.values()].map(([, station]) => station)
+// It uses the newest four quarters in the table, so loading a new file moves the window
+// by itself.
+export async function trainDelays(sql, arrivals, { acela = false } = {}) {
+  // Every "train|station" an arrival's record may be under, best first.
+  const options = arrivals.map(({ train, station, arrive }) =>
+    keptItsTime(train, station, arrive) ? [train, ...(COUPLED_WITH[train] ?? [])].map((n) => `${n}|${station}`) : [])
+  const wanted = [...new Set(options.flat())].map((key) => key.split('|'))
+  const none = { delays: arrivals.map(() => null), period: null, note: null }
+  if (wanted.length === 0) return none
 
-  // span is "materialized" so Postgres works out the four quarters once; left to
-  // itself it may redo that scan for every joined row (57 times for 18 trains).
   const rows = await sql`
-    with span as materialized ( /* train delays */
-      select
-        min(quarter_start) as first_quarter,
-        max(quarter_start) as last_quarter,
-        max(quarter_start) filter (where late_after_minutes = 10) as last_acela_10
-      from fra_station_performance
-      where quarter_start >= (select max(quarter_start) - interval '9 months' from fra_station_performance)
-    ),
-    per_quarter as (
-      select f.train_number, f.station_code, f.route, f.passengers, f.late_passengers, f.avg_minutes_late,
-        max(f.passengers) over (partition by f.train_number, f.quarter_start) as busiest_station
-      from fra_station_performance f
-      join span on f.quarter_start >= span.first_quarter
-      where f.train_number = any(${trains}::int[]) and f.late_after_minutes = 15
-    )
-    select
-      w.train, w.station,
-      count(*)::int as quarters,
-      sum(q.passengers)::int as passengers,
-      sum(q.late_passengers)::int as late_passengers,
-      coalesce(sum(q.late_passengers * q.avg_minutes_late), 0)::int as late_minutes,
-      to_char(span.first_quarter, 'Mon YYYY') as from_month,
-      to_char(span.last_quarter + interval '2 months', 'Mon YYYY') as to_month,
-      case when bool_or(q.route = 'Acela') then to_char(span.last_acela_10 + interval '3 months', 'Mon YYYY') end as acela_from
-    from unnest(${trains}::int[], ${stations}::text[]) as w(train, station)
-    join per_quarter q on q.train_number = w.train and q.station_code = w.station
-    cross join span
-    where q.busiest_station >= ${MIN_BUSIEST}
-    group by w.train, w.station, span.first_quarter, span.last_quarter, span.last_acela_10`
+    select /* train delays */ f.train_number as train, f.station_code as station, f.quarter_start::text as quarter,
+      f.passengers, f.late_passengers, f.avg_minutes_late::float8 as avg_minutes
+    from fra_station_performance f
+    join unnest(${wanted.map(([train]) => Number(train))}::int[], ${wanted.map(([, station]) => station)}::text[]) as w(train, station)
+      on w.train = f.train_number and w.station = f.station_code
+    where f.late_after_minutes = 15
+      and f.quarter_start > (select max(quarter_start) - interval '1 year' from fra_station_performance)`
 
-  const records = new Map()
-  for (const r of rows) {
-    if (r.quarters < MIN_QUARTERS || r.passengers < MIN_PASSENGERS) continue
-    records.set(`${r.train}|${r.station}`, {
-      passengers: r.passengers, latePassengers: r.late_passengers, lateMinutes: r.late_minutes,
-    })
-  }
+  const records = addUpQuarters(rows)
+  if (records.size === 0) return none
+  const quarters = rows.filter((r) => records.has(`${r.train}|${r.station}`)).map((r) => r.quarter).sort()
+  const period = `${monthLabel(quarters[0])} – ${monthLabel(quarters.at(-1), 2)}`
+  const acelaPart = acela && quarters[0] < ACELA_FROM ? `, Acela from ${monthLabel(ACELA_FROM)}` : ''
   return {
-    find: (train, station) => {
-      for (const number of numbersFor(train)) {
-        const record = records.get(`${number}|${station}`)
-        if (record) return record
-      }
-      return null
-    },
-    note: records.size > 0 ? delayNote(rows) : null,
+    delays: options.map((keys) => records.get(keys.find((key) => records.has(key))) ?? null),
+    period,
+    note: `Past delays: US federal railroad data (FRA), ${period}${acelaPart}. All days of the week together. ` +
+      'A train that has moved by an hour or more since then shows no figure.',
   }
 }
 
-function delayNote(rows) {
-  const [{ from_month, to_month }] = rows
-  const acelaFrom = rows.find((r) => r.acela_from)?.acela_from // only when an Acela is among them
-  return `Past delays: US federal railroad data (FRA), ${from_month} – ${to_month}` +
-    `${acelaFrom ? `, Acela from ${acelaFrom}` : ''}. All days of the week together, matched by train number; ` +
-    "a train's times may have changed since."
+// Quarter rows → Map "train|station" → record, only where there is enough data.
+function addUpQuarters(rows) {
+  const sums = new Map()
+  for (const r of rows) {
+    const key = `${r.train}|${r.station}`
+    if (BAD_ROWS.has(`${key}|${r.quarter}`)) continue
+    if (!sums.has(key)) sums.set(key, { quarters: 0, passengers: 0, latePassengers: 0, lateMinutes: 0 })
+    const sum = sums.get(key)
+    sum.quarters += 1
+    sum.passengers += r.passengers
+    sum.latePassengers += r.late_passengers
+    sum.lateMinutes += r.late_passengers * (r.avg_minutes ?? 0)
+  }
+  const records = new Map()
+  for (const [key, { quarters, ...record }] of sums) {
+    if (quarters >= MIN_QUARTERS && record.passengers >= MIN_PASSENGERS) records.set(key, record)
+  }
+  return records
 }
 
-const lateShare = (d) => d.latePassengers / d.passengers
+// '2026-04-01' → 'Apr 2026'; two months on (the end of that quarter) → 'Jun 2026'
+function monthLabel(iso, monthsLater = 0) {
+  const [year, month] = iso.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1 + monthsLater))
+    .toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+}
+
+const lateShare = (t) => t.delay.latePassengers / t.delay.passengers
 
 // dayDelays(sql, trains, station): Route Search. `trains` are findDirectTrains
 // trains (one day, departure order), `station` the stop_id they all arrive at.
@@ -133,15 +139,16 @@ const lateShare = (d) => d.latePassengers / d.passengers
 //             passengers; null with fewer than 3 records, or when both would
 //             read the same. A tie goes to the earlier departure.
 export async function dayDelays(sql, trains, station) {
-  const { find, note } = await trainDelays(sql, trains.map((t) => ({ train: t.train, station })))
-  const list = trains.map((t) => ({ train: t.train, route: t.route, depart: t.depart, delay: find(t.train, station) }))
+  const { delays, note } = await trainDelays(sql, trains.map(({ train, arrive }) => ({ train, station, arrive })),
+    { acela: trains.some((t) => t.route === 'Acela') })
+  const list = trains.map((t, i) => ({ train: t.train, route: t.route, depart: t.depart, delay: delays[i] }))
   const known = list.filter((t) => t.delay)
 
   let least = null
   let most = null
   if (known.length >= 3) {
-    least = known.reduce((a, b) => (lateShare(b.delay) < lateShare(a.delay) ? b : a))
-    most = known.reduce((a, b) => (lateShare(b.delay) > lateShare(a.delay) ? b : a))
+    least = known.reduce((a, b) => (lateShare(b) < lateShare(a) ? b : a))
+    most = known.reduce((a, b) => (lateShare(b) > lateShare(a) ? b : a))
     if (delayFigures(least.delay).share === delayFigures(most.delay).share) least = most = null
   }
   return { note, trains: list, overall: addUp(known.map((t) => t.delay)), least, most }
@@ -153,40 +160,4 @@ function addUp(records) {
   const total = { passengers: 0, latePassengers: 0, lateMinutes: 0 }
   for (const record of new Set(records)) for (const key of Object.keys(total)) total[key] += record[key]
   return total
-}
-
-// ---------------------------------------------------------------------------
-// The words (pure; browser and tests)
-// ---------------------------------------------------------------------------
-
-export const NO_DELAY_DATA = 'Not enough delay data'
-
-// One record → { share: '44%', by: '46 min' }. The only place that rounds.
-// `by` is null when nobody was late. "100%" is kept for exactly everybody and
-// "0%" for exactly nobody.
-export function delayFigures({ passengers, latePassengers, lateMinutes }) {
-  if (latePassengers === 0) return { share: '0%', by: null }
-  const percent = (100 * latePassengers) / passengers
-  const share = percent < 1 ? '<1%' : `${latePassengers === passengers ? 100 : Math.min(99, Math.round(percent))}%`
-  const minutes = Math.round(lateMinutes / latePassengers)
-  return { share, by: minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m` }
-}
-
-// One record as a sentence, its number apart so the page can make it stand out:
-//   { share: '44%', text: 'of passengers arrived 15+ min late, by about 46 min' }
-//   null      → { share: null, text: 'Not enough delay data' }
-//   undefined → null: the lookup failed or never ran, so the page says nothing
-export function delayLine(delay) {
-  if (delay === undefined) return null
-  if (delay === null) return { share: null, text: NO_DELAY_DATA }
-  const { share, by } = delayFigures(delay)
-  return { share, text: `of passengers arrived 15+ min late${by ? `, by about ${by}` : ''}` }
-}
-
-// A round trip on one line ("More times"): "15+ min late: 12% out · 30% back"
-export function pairDelayText(out, back) {
-  if (out === undefined || back === undefined) return null
-  if (out === null && back === null) return NO_DELAY_DATA
-  const share = (d) => (d ? delayFigures(d).share : 'no data')
-  return `15+ min late: ${share(out)} out · ${share(back)} back`
 }

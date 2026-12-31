@@ -12,7 +12,7 @@
 // the server (weekend.js pairTrains), which accounts for overnight arrivals
 // and clock changes. This file only formats them.
 import { parseIsoDate } from './schedule.js'
-import { delayLine, pairDelayText } from './delays.js'
+import { delayLine, pairDelayText } from './delay-text.js'
 
 export const CARDS_PER_PAGE = 5 // Puriya 2026-12-12: 5, then "Show more"
 export const AMTRAK_URL = 'https://www.amtrak.com/'

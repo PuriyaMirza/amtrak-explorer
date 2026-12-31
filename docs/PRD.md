@@ -419,16 +419,24 @@ data in the app", trip cards included. No AI in the path; the prompt stays v6.
 - **What it can't say, so the page never does:** a weekday ("the Friday 8am train"), a share of trains,
   or an average delay over everyone. Wording: "44% of passengers arrived 15+ min late, by about 46 min".
 - **Trip cards:** one line under OUT (measured at the destination) and BACK (measured at home); "More
-  times" rows get "15+ min late: 12% out · 30% back". The finder's notes say where the numbers come from.
-- **Route Search:** that day's trains added up in one sentence, tiles for the least and most often late
-  (3+ records), "Train by train (17)" closed list (`click`, `target_type` `delay_list`), the source note.
-- **"Not enough delay data"** below 2 quarters in which the train really ran (300+ passengers at its
-  busiest station) or 100 passengers at the station. Found while testing: train 1003, used one day a
-  quarter, would have read "38% late, by 13h 43m" from two trips. The bar gives the same trains at
-  250 and 300; it costs 8 of 469 trains their figure (counted on a June 2026 copy of the timetable).
+  times" rows get "15+ min late: 12% out · 30% back". One line above the cards gives the period; the notes
+  below say where the numbers come from.
+- **Route Search:** that day's trains added up in one sentence ("Data for 12 of 17 trains."), tiles for the
+  fewest and most passengers late (3+ records), "Train by train (17)" closed list (`click`, `target_type`
+  `delay_list`), the source note.
+- **"Not enough delay data"** below 2 quarters or 100 passengers at the station, and for a train that now
+  arrives an hour or more from its usual time. A number outlives its time: Acela 2265 left Boston at 9:25 AM
+  until June 2026 and at 11:10 since, and its record is about the 9:25. The usual times come from Amtrak's
+  public timetable file of June 2026 (`usual-times.js`). On that copy of the timetable 424 of 621 trains have
+  a figure; 24 have a record but no figure, because they moved or didn't run in June 2026 (one-day specials
+  like train 1003 among them); the rest have too little data.
+- **Minutes only on 20+ late passengers;** below that one bad day decides (3 people: "by about 2h 41m").
+- **Seven rows of the file can't be right** (train 1689 at one stop: 3,126 min late, 0 at the next) and are
+  left out by name (`BAD_ROWS`). `scripts/check-delays.js` finds new ones after each load.
 - Acela counted 10+ min as late until September 2025; those rows are left out, never mixed in.
-- **Checked:** every one of the 7,459 train + station pairs against a second, separate sum of the files.
-- Fixed on the way: trip cards were too wide on phones under ~385 px (one line couldn't wrap).
+- **Checked:** every figure the running page returns (6,922 card legs, three weekends, four home stations)
+  against a second, separate calculation from the raw files: 0 differences. A separate QA agent reviewed it.
+- Fixed on the way: trip cards were too wide on phones under ~385 px, the Route Search buttons at 320 px.
 
 #### Order and size (guesses)
 

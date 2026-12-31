@@ -42,11 +42,13 @@ export function formatMinutes(minutes) {
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 }
 
-// destinationSummary(sql, { from, to, date?, today? })
+// destinationSummary(sql, { from, to, date?, today?, extras? })
 //   from / to   station id or name (resolveStation rules); callers pass a
 //               VALIDATED home station id as `from` (see api/destination.js)
 //   date        'YYYY-MM-DD'; absent means today (New York)
 //   today       override of "today", for tests
+//   extras      false = only the train numbers (the map's pin preview): the place,
+//               distance and delays below are not looked up
 //
 // Returns
 //   { from, to, date, weekday, trainsPerDay, fastest, median, earliest, latest,
@@ -60,7 +62,7 @@ export function formatMinutes(minutes) {
 // 'Northeast Corridor']) from station_regions.
 // `ok` is false when a station didn't match or the pair is the same station;
 // the notes from findDirectTrains say why.
-export async function destinationSummary(sql, { from, to, date, today }) {
+export async function destinationSummary(sql, { from, to, date, today, extras = true }) {
   const r = await findDirectTrains(sql, { from, to, date, limit: SUMMARY_TRAIN_LIMIT, today })
 
   const durations = r.trains.map((t) => t.durationMinutes)
@@ -73,7 +75,8 @@ export async function destinationSummary(sql, { from, to, date, today }) {
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([name]) => name)
 
-  const matched = r.from?.status === 'matched' && r.to?.status === 'matched' && r.from.stop_id !== r.to.stop_id
+  const found = r.to?.status === 'matched'
+  const matched = r.from?.status === 'matched' && found && r.from.stop_id !== r.to.stop_id
 
   // Decoration: the state for "Philadelphia, PA" (B8), the distance tile (B9) and
   // past delays (B10). Asked for together, so the page waits for the slowest, not
@@ -84,14 +87,14 @@ export async function destinationSummary(sql, { from, to, date, today }) {
   })
   const noPlace = { state: null, regions: [] }
   const [place, distance, delays] = await Promise.all([
-    r.to?.status === 'matched' ? optional('regionOf', regionOf(sql, r.to.stop_id), noPlace) : noPlace,
-    matched ? optional('legMiles', legMiles(sql, { from: r.from.stop_id, to: r.to.stop_id }), null) : null,
-    matched && r.trains.length > 0 ? optional('dayDelays', dayDelays(sql, r.trains, r.to.stop_id), null) : null,
+    extras && found ? optional('regionOf', regionOf(sql, r.to.stop_id), noPlace) : noPlace,
+    extras && matched ? optional('legMiles', legMiles(sql, { from: r.from.stop_id, to: r.to.stop_id }), null) : null,
+    extras && matched && r.trains.length > 0 ? optional('dayDelays', dayDelays(sql, r.trains, r.to.stop_id), null) : null,
   ])
 
   return {
     from: withDisplayName(r.from),
-    to: r.to?.status === 'matched' ? { ...withDisplayName(r.to), ...place } : withDisplayName(r.to),
+    to: found ? { ...withDisplayName(r.to), ...place } : withDisplayName(r.to),
     date: r.date,
     weekday: r.weekday,
     trainsPerDay: r.summary.count,

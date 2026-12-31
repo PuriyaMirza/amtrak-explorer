@@ -1,7 +1,9 @@
-// Tests the pure half of trip-cards.js (PRD §7.1 B1). The DOM half is checked in a browser.
+// Tests trip-cards.js (PRD §7.1 B1): the pure half, and the delay lines of the drawn card
+// (B10) with a fake document. The rest of the DOM half is checked in a browser.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { durationLabel, legDate, dayOffsetLabel, tripCardModel, pairRowModel, longestStay, featuredOrder, timelineModel } from '../trip-cards.js'
+import { durationLabel, legDate, dayOffsetLabel, tripCardModel, pairRowModel, longestStay, featuredOrder, timelineModel, renderTripCard } from '../trip-cards.js'
+import { fakeDoc, byClass, settle } from './helpers.js'
 
 const leg = (train, route, depart, arrive, duration, arriveDayOffset = 0) =>
   ({ train, route, depart, arrive, duration, arriveDayOffset })
@@ -93,6 +95,33 @@ test('B10: past delays on both legs of a card, and on one line per pair', () => 
 
   // The lookup failed (or an older cached answer): no delay key, so nothing is shown
   assert.deepEqual([model(PHL.best).out.delay, model(PHL.best).back.delay, pairRowModel(PHL.best, PHL.best).delays], [null, null, null])
+})
+
+test('B10: the drawn card has a delay line under each leg, and "More times" one per pair', async () => {
+  const text = (node) => node.textContent.replace(/\s+/g, ' ')
+  const late = { passengers: 1000, latePassengers: 440, lateMinutes: 440 * 46 }
+  const draw = async (out, back) => {
+    const best = { ...PHL.best, out: { ...PHL.best.out, ...out }, back: { ...PHL.best.back, ...back } }
+    const card = renderTripCard(fakeDoc, tripCardModel({ ...PHL, best }, { ...dates, longestMinutes: 6378 }), { loadPairs: async () => ({ pairs: [best], best }) })
+    card.find(byClass('trip-more')).listeners.click()
+    await settle()
+    return { card, lines: card.findAll(byClass('trip-delay')).map(text), pairs: card.findAll(byClass('trip-pair-delays')).map(text) }
+  }
+
+  const { card, lines, pairs } = await draw({ delay: late }, { delay: null })
+  assert.deepEqual(lines, ['44% of passengers arrived 15+ min late, by about 46 min', 'Not enough delay data'])
+  assert.deepEqual(card.findAll(byClass('trip-leg')).map((leg) => leg.findAll(byClass('trip-delay')).length), [1, 1], 'one inside each leg')
+  assert.equal(card.find(byClass('trip-delay')).children[0].tag, 'strong', 'the number stands out')
+  assert.deepEqual(pairs, ['15+ min late: 44% out · no data back'])
+
+  const quiet = await draw({}, {})
+  assert.deepEqual([quiet.lines, quiet.pairs], [[], []], 'the lookup failed: no line at all')
+
+  // Text only: FakeNode throws if anything uses innerHTML
+  const evil = '<img src=x onerror=alert(1)>'
+  const model = tripCardModel({ ...PHL, best: { ...PHL.best } }, { ...dates, longestMinutes: 6378 })
+  const hostile = renderTripCard(fakeDoc, { ...model, out: { ...model.out, delay: { share: evil, text: evil } } }, { loadPairs: async () => {} })
+  assert.equal(text(hostile.find(byClass('trip-delay'))), `${evil} ${evil}`)
 })
 
 test('longestStay', () => {

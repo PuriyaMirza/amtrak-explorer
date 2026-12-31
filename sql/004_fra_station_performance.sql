@@ -2,7 +2,8 @@
 -- and quarter. Applied to Neon 2026-12-31 with four quarters, FY2025 Q4 to
 -- FY2026 Q3 (July 2025 to June 2026), 25,733 rows. Read by delays.js (the trip
 -- cards and Route Search), always the newest four quarters in here: adding a
--- quarter moves that window by itself, no code change.
+-- quarter moves that window by itself. After adding one, run
+-- `node scripts/check-delays.js`: it finds rows that can't be right.
 --
 -- Source: the FRA (Federal Railroad Administration) quarterly "Station
 -- Performance Metric" spreadsheets, downloaded by hand (the FRA site refuses

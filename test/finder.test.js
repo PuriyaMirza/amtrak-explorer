@@ -1,8 +1,10 @@
-// Tests the pure half of finder.js (PRD §7.1 B5). The DOM half is checked in a browser.
+// Tests finder.js (PRD §7.1 B5): the pure half, and what the results say about past delays
+// (B10) with a fake document. The rest of the DOM half is checked in a browser.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nextFriday, backDate, stripDays, stripWeeks, dayLabel, shortDate, finderParams,
-  summaryText, nightsLabel, STRIP_DAYS } from '../finder.js'
+  summaryText, nightsLabel, STRIP_DAYS, mountFinder } from '../finder.js'
+import { FakeNode, byClass, settle } from './helpers.js'
 
 test('nextFriday: today counts, otherwise the coming Friday', () => {
   assert.equal(nextFriday('2026-12-18'), '2026-12-18') // a Friday
@@ -67,4 +69,29 @@ test('stripWeeks: whole Sunday–Saturday weeks covering the 14 pickable days; e
   assert.equal(sun.length, 14)
   assert.equal(sun.filter((c) => c.past).length, 0)
   for (const w of [thu, sun]) assert.equal(w[0].letter, 'S')
+})
+
+test('B10: the period of the delay figures stands above the cards, and goes when they do', async () => {
+  const leg = { train: '171', route: 'Northeast Regional', depart: '8:00 AM', arrive: '9:30 AM', duration: '1h 30m', arriveDayOffset: 0, delay: null }
+  const result = {
+    from: { stop_id: 'NYP', name: 'New York Penn Station' }, outDate: '2026-12-18', returnDate: '2026-12-20', nights: 2, matched: 1, total: 1,
+    destinations: [{ station: { stop_id: 'PHL', name: 'Philadelphia' }, best: { out: leg, back: leg, minutesAtDestination: 3000 }, pairCount: 1, fastestMinutes: 90 }],
+    notes: ['Holidays are not modelled.'], delayPeriod: 'Jul 2025 – Jun 2026',
+  }
+  const root = new FakeNode('div')
+  let answer
+  mountFinder(root, { today: '2026-12-16', getHome: () => result.from, fetchJson: () => answer() })
+  const press = async (next) => {
+    answer = next
+    root.find(byClass('finder-view')).listeners.click()
+    await settle()
+    const parts = root.find(byClass('finder-results')).children
+    const line = parts.findIndex((n) => n.className === 'answer-note')
+    assert.ok(line >= 0 && line < parts.findIndex((n) => n.className === 'trip-list'), 'before the first card')
+    return [parts[line].textContent, root.findAll(byClass('trip-card')).length]
+  }
+  assert.deepEqual(await press(async () => result), ['Past delays: Jul 2025 – Jun 2026, all days of the week together.', 1])
+  assert.deepEqual(await press(async () => ({ ...result, delayPeriod: null })), ['', 1])
+  await press(async () => result)
+  assert.deepEqual(await press(async () => { throw new Error('offline') }), ['', 0])
 })

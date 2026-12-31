@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { delayFigures, delayLine, NO_DELAY_DATA } from '../delays.js'
+import { delayFigures, delayLine, NO_DELAY_DATA } from '../delay-text.js'
 
 const INDEX = join(import.meta.dirname, '..', 'index.html')
 
@@ -21,7 +21,8 @@ function liftDestinationHtml() {
   const html = readFileSync(INDEX, 'utf8')
   const escape = slice(html, 'const escapeHtml =', '// The prompt (v5)')
   const search = slice(html, 'function routeKind', '// Debounce:')
-  // What the page imports from delays.js, handed in by name
+  // What the page imports from delay-text.js, handed in by name
+  assert.ok(html.includes("import { delayFigures, delayLine, NO_DELAY_DATA } from './delay-text.js'"), 'index.html must import what delaysHtml uses')
   const { destinationHtml, destinationDay } = new Function('delayFigures', 'delayLine', 'NO_DELAY_DATA',
     `${escape}\n${search}; return { destinationHtml, destinationDay }`)(delayFigures, delayLine, NO_DELAY_DATA)
   assert.equal(typeof destinationHtml, 'function', 'destinationHtml was not defined by the lifted source')
@@ -155,10 +156,11 @@ const DELAYS = { note: 'Past delays: FRA, Jul 2025 – Jun 2026.', trains: RUNS,
 
 test('B10: the day in one sentence, the two extremes, every train, where it comes from', () => {
   const out = destinationHtml({ ...BASE, delays: DELAYS })
-  assert.match(out, /<p class="dest-eyebrow">Past delays<\/p><p class="dest-delays-line"><strong>39%<\/strong> of passengers arrived 15\+ min late, by about 45 min\.<\/p>/)
-  assert.match(out, />10%<\/span><span class="stat-label">Least often late<\/span><span class="stat-label">Train 176, 7:12&nbsp;PM&nbsp;ET</)
-  assert.match(out, />63%<\/span><span class="stat-label">Most often late<\/span><span class="stat-label">Train 86, 12:37&nbsp;PM&nbsp;ET</)
-  assert.match(out, /<details class="delay-list" data-stop="BOS"><summary>Train by train \(4\)</)
+  assert.match(out, /<p class="dest-eyebrow">Past delays<\/p><p class="dest-delays-line"><strong>39%<\/strong> of passengers arrived 15\+ min late, by about 45 min\. <span class="meta">Data for 3 of 4 trains\.<\/span><\/p>/)
+  assert.match(out, />10%<\/span><span class="stat-label">Fewest passengers late<\/span><span class="stat-label">Train 176, 7:12&nbsp;PM&nbsp;ET</)
+  assert.match(out, />63%<\/span><span class="stat-label">Most passengers late<\/span><span class="stat-label">Train 86, 12:37&nbsp;PM&nbsp;ET</)
+  // aria-live off: the card around it is a live region, and opening the list shouldn't read out every row
+  assert.match(out, /<details class="delay-list" aria-live="off" data-stop="BOS"><summary>Train by train \(4\)</)
   assert.equal(count(out, /<tr><td>/g), 4)
   assert.match(out, /<td>7:57 AM<\/td><th scope="row">2150 <span class="meta">Acela<\/span><\/th><td>44%<\/td><td>46 min<\/td>/)
   assert.match(out, /<td>4:04 PM<\/td><th scope="row">2158 .*?<\/th><td colspan="2" class="meta">Not enough data<\/td>/)
@@ -169,7 +171,7 @@ test('B10: the day in one sentence, the two extremes, every train, where it come
 test('B10: nobody late reads "0%" with a dash; one train has no list; no extremes, no tiles', () => {
   const punctual = run('176', '7:12 PM', late(1000, 0, 0))
   const two = destinationHtml({ ...BASE, delays: { ...DELAYS, trains: [punctual, RUNS[0]], overall: punctual.delay, least: null, most: null } })
-  assert.match(two, /<strong>0%<\/strong> of passengers arrived 15\+ min late\.</)
+  assert.match(two, /<strong>0%<\/strong> of passengers arrived 15\+ min late\.<\/p>/, 'both trains have data: nothing to add')
   assert.match(two, /<td>0%<\/td><td>–<\/td>/)
   assert.equal(count(two, /class="stat"/g), 5, 'only the usual tiles')
   const one = destinationHtml({ ...BASE, delays: { ...DELAYS, trains: [punctual], overall: punctual.delay, least: null, most: null } })
@@ -183,6 +185,12 @@ test('B10: too little data says so; a failed lookup shows nothing at all', () =>
   assert.match(several, /Not enough delay data for these trains\.</)
   assert.doesNotMatch(several, /<details|null|undefined/)
   for (const delays of [null, undefined]) assert.doesNotMatch(destinationHtml({ ...BASE, delays }), /delay/i)
+})
+
+test('B10: opening the list is logged as a click', () => {
+  const html = readFileSync(INDEX, 'utf8')
+  assert.match(html, /closest\('\.delay-list > summary'\)/)
+  assert.match(html, /logEvent\('click', \{ target_type: 'delay_list', target_id: list\.dataset\.stop/)
 })
 
 test('B10: hostile text in any delay field is shown, never run', () => {

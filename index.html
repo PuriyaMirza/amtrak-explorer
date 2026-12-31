@@ -132,7 +132,7 @@
     import { logEvent, deviceId, sessionId, testTraffic } from './events.js'
     import { formatToolCall } from './tool-labels.js'
     import { loadHomeStation, saveHomeStation, stationFromSearchRow } from './home-station.js'
-    import { delayFigures, delayLine, NO_DELAY_DATA } from './delays.js'
+    import { delayFigures, delayLine, NO_DELAY_DATA } from './delay-text.js'
 
     // ---- Home station picker ----
     // Click the station name, type, pick a result. Reuses /api/search (the
@@ -361,7 +361,7 @@
     }
     // Past delays (B10) of that day's trains into the station: all of them together,
     // the two extremes, then every train in a closed list. The numbers are the
-    // server's (dayDelays), the wording comes from the pure half of delays.js.
+    // server's (dayDelays in delays.js), the wording comes from delay-text.js.
     // '' (no block at all) when the lookup failed.
     function delaysHtml(d) {
       if (!d.delays) return ''
@@ -370,6 +370,7 @@
       if (!overall) return block(`<p class="dest-delays-line">${NO_DELAY_DATA} for ${trains.length === 1 ? 'this train' : 'these trains'}.</p>`)
 
       const line = delayLine(overall)
+      const known = trains.filter((t) => t.delay).length
       const tile = (label, t) =>
         `<div class="stat"><span class="stat-value">${escapeHtml(delayFigures(t.delay).share)}</span><span class="stat-label">${label}</span>` +
         // &nbsp;: on a phone the line breaks before the time, not inside it
@@ -383,10 +384,12 @@
             : '<td colspan="2" class="meta">Not enough data</td>') + '</tr>'
       }
       return block(
-        `<p class="dest-delays-line"><strong>${escapeHtml(line.share)}</strong> ${escapeHtml(line.text)}.</p>` +
-        (least && most ? `<div class="stat-grid">${tile('Least often late', least)}${tile('Most often late', most)}</div>` : '') +
+        `<p class="dest-delays-line"><strong>${escapeHtml(line.share)}</strong> ${escapeHtml(line.text)}.` +
+        (known < trains.length ? ` <span class="meta">Data for ${known} of ${trains.length} trains.</span>` : '') + '</p>' +
+        (least && most ? `<div class="stat-grid">${tile('Fewest passengers late', least)}${tile('Most passengers late', most)}</div>` : '') +
         (trains.length > 1
-          ? `<details class="delay-list" data-stop="${escapeHtml(d.to.stop_id)}"><summary>Train by train (${trains.length})</summary><table>` +
+          // aria-live off: #destination announces new results, not this table when it opens
+          ? `<details class="delay-list" aria-live="off" data-stop="${escapeHtml(d.to.stop_id)}"><summary>Train by train (${trains.length})</summary><table>` +
             '<thead><tr><th scope="col">Leaves (ET)</th><th scope="col">Train</th><th scope="col">15+ min late</th><th scope="col">By about</th></tr></thead>' +
             `<tbody>${trains.map(row).join('')}</tbody></table></details>`
           : '') +
@@ -587,7 +590,7 @@
           // The preview in the map popup: same endpoint and numbers as the B3
           // header, from the home station, today. Only stop_ids go in the URL.
           loadPreview: async (stopId) => {
-            const params = new URLSearchParams({ to: stopId, from: homeStation.stop_id })
+            const params = new URLSearchParams({ to: stopId, from: homeStation.stop_id, preview: '1' })
             const res = await fetch(`/api/destination?${params}`)
             const data = await res.json().catch(() => ({}))
             if (!res.ok) throw new Error(data.error || `Lookup failed (${res.status})`)

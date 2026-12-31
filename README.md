@@ -1,6 +1,6 @@
 # amtrak-explorer
 
-Browse Amtrak stations and routes, see how often each train ran late, and ask plain-English
+Browse Amtrak stations and routes, see each train's past delays, and ask plain-English
 questions about schedules ("first train from New York to Boston next Thursday?", "Friday out,
 Sunday back from Philadelphia"). Built on real Amtrak GTFS data and the Federal Railroad
 Administration's delay figures. A learning project: SQL, analytics instrumentation and
