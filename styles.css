@@ -367,12 +367,13 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 .trip-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .trip-name { margin: 0; font-family: var(--serif); font-size: 26px; font-weight: 400; }
 .trip-name .meta { font-family: 'Jost', system-ui, sans-serif; font-size: 11px; letter-spacing: 0.12em; }
-.trip-leg { display: grid; grid-template-columns: 74px 1fr; gap: 10px; margin-top: 14px; }
+.trip-leg { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; margin-top: 14px; } /* minmax: narrow phones wrap a line, not widen the card */
 .trip-label { display: block; }
 .trip-date { display: block; font-size: 12px; color: var(--muted); }
-.trip-times { display: flex; align-items: center; gap: 10px; }
+.trip-times { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; }
 .trip-time { font-size: 17px; font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .trip-time .pill { vertical-align: middle; }
+.trip-time:last-child { margin-left: auto; } /* still on the right when it wraps */
 .trip-line { flex: 1; height: 1px; background: var(--sky-border); }
 .trip-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .trip-delay { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--sky-ink); } /* past delays (B10) */

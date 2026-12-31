@@ -156,8 +156,8 @@ const DELAYS = { note: 'Past delays: FRA, Jul 2025 – Jun 2026.', trains: RUNS,
 test('B10: the day in one sentence, the two extremes, every train, where it comes from', () => {
   const out = destinationHtml({ ...BASE, delays: DELAYS })
   assert.match(out, /<p class="dest-eyebrow">Past delays<\/p><p class="dest-delays-line"><strong>39%<\/strong> of passengers arrived 15\+ min late, by about 45 min\.<\/p>/)
-  assert.match(out, />10%<\/span><span class="stat-label">Least often late<\/span><span class="stat-label">Train 176, 7:12 PM</)
-  assert.match(out, />63%<\/span><span class="stat-label">Most often late<\/span><span class="stat-label">Train 86, 12:37 PM</)
+  assert.match(out, />10%<\/span><span class="stat-label">Least often late<\/span><span class="stat-label">Train 176, 7:12&nbsp;PM&nbsp;ET</)
+  assert.match(out, />63%<\/span><span class="stat-label">Most often late<\/span><span class="stat-label">Train 86, 12:37&nbsp;PM&nbsp;ET</)
   assert.match(out, /<details class="delay-list" data-stop="BOS"><summary>Train by train \(4\)</)
   assert.equal(count(out, /<tr><td>/g), 4)
   assert.match(out, /<td>7:57 AM<\/td><th scope="row">2150 <span class="meta">Acela<\/span><\/th><td>44%<\/td><td>46 min<\/td>/)

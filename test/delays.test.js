@@ -76,12 +76,12 @@ test('trainDelays: a coupled train uses its main train where it has no record of
 })
 
 test('trainDelays: the note says where the numbers come from, and only when there are some', async () => {
-  const noteFor = async (delays) => (await trainDelays(fakeSql({ delays }), at('BOS', '86'))).note
-  assert.equal(await noteFor(BOS), 'Past delays: US federal railroad data (FRA), Jul 2025 – Jun 2026, Acela from Oct 2025. ' +
+  const noteFor = async (delays, ...trains) => (await trainDelays(fakeSql({ delays }), at('BOS', ...trains))).note
+  assert.equal(await noteFor(BOS, '86', '2150'), 'Past delays: US federal railroad data (FRA), Jul 2025 – Jun 2026, Acela from Oct 2025. ' +
     "All days of the week together, matched by train number; a train's times may have changed since.")
-  assert.match(await noteFor({ '86|BOS': { ...BOS['86|BOS'], acela_from: null } }), /Jul 2025 – Jun 2026\. All days/, 'no Acela line once those rows are out of the window')
-  assert.equal(await noteFor({}), null)
-  assert.equal(await noteFor({ '86|BOS': row(5, 5, 100) }), null, 'too little data only')
+  assert.match(await noteFor(BOS, '86'), /Jul 2025 – Jun 2026\. All days/, 'no Acela among the trains: not mentioned')
+  assert.equal(await noteFor({}, '86'), null)
+  assert.equal(await noteFor({ '86|BOS': row(5, 5, 100) }, '86'), null, 'too little data only')
 })
 
 // ---- dayDelays (Route Search) ----

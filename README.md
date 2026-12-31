@@ -1,9 +1,10 @@
 # amtrak-explorer
 
-Browse Amtrak stations and routes, and ask plain-English questions about schedules
-("first train from New York to Boston next Thursday?", "Friday out, Sunday back from
-Philadelphia"). Built on real Amtrak GTFS data. A learning project: SQL, analytics
-instrumentation and AI-product evals.
+Browse Amtrak stations and routes, see how often each train ran late, and ask plain-English
+questions about schedules ("first train from New York to Boston next Thursday?", "Friday out,
+Sunday back from Philadelphia"). Built on real Amtrak GTFS data and the Federal Railroad
+Administration's delay figures. A learning project: SQL, analytics instrumentation and
+AI-product evals.
 
 **Live:** https://amtrak-explorer.vercel.app (behind Vercel SSO, so you need to be signed in)
 

@@ -106,11 +106,22 @@ weekend.js          planWeekend(sql, {from, to, outDate|outDay, returnDate|retur
                     planWeekendAll(sql, {from, outDate, returnDate, filters}) — the Weekend
                     finder (B4): every destination at once, best pair each, total vs matched.
                     Only places whose fastest direct train is > 60 min (MIN_AWAY_MINUTES).
+                    Each leg gets `delay` (B10, one query for all cards); planWeekend (the ask tool) doesn't
                     matchDestinations() applies the filters in plain JS (no DB), so B6 can
                     re-run it with one filter loosened
 destination.js      destinationSummary(sql, {from, to, date}) — the destination header (B3):
                     fastest, median, trains/day, first/last departure, routes. Built on
-                    findDirectTrains (limit 100), no SQL of its own, like weekend.js. + distance (legMiles)
+                    findDirectTrains (limit 100), no SQL of its own, like weekend.js. + distance (legMiles),
+                    + delays (dayDelays, B10); the three extras run together and may each fail on their own
+delays.js           B10: past delays, browse screen only (never the ask box). trainDelays(sql, arrivals): ONE query on
+                    fra_station_performance for any number of (train, station where you get OFF) pairs, newest four
+                    quarters, 15-minute rows only → find(train, station) = raw counts or null + the source note.
+                    null = "Not enough delay data": under 2 quarters in which the train really ran (300+ got off at its
+                    busiest station; one-day special numbers like 1003 don't) or under 100 passengers there. Coupled
+                    trains fall back to their main train (449 → 49). dayDelays(): Route Search's day (overall, least/most
+                    often late, every train). Pure wording: delayFigures (the only place that rounds), delayLine,
+                    pairDelayText; undefined = lookup failed, show nothing. Say "of passengers", never "of trains" or
+                    "average delay": the data has neither, and no weekdays
 feed.js             B9: feedInfo(sql) (feed_info row + calendar min/max) and pure feedModel(info, today):
                     "Schedule data: Amtrak GTFS, loaded Oct 11, 2026 · covers …", a pill within 30 days
                     of the end. No imports (browser-safe). Never claims the feed is refreshed
@@ -126,7 +137,8 @@ trip-cards.js       trip option cards (B1; title "Philadelphia, PA" since B8, st
                     "Show more" (featuredOrder: first 5 = 2 at 1–2 h, 2 at 2–3 h, 1 at 3–5 h), "More times (N)"
                     loaded on demand via /api/weekend?to=, "Check fares on Amtrak.com". No fares shown.
                     B2: a "Stops" button under each leg → timelineModel (pure, tested) from /api/trip;
-                    >8 middle stops fold, +N day pill past midnight and on the last stop
+                    >8 middle stops fold, +N day pill past midnight and on the last stop.
+                    B10: a delay line under each leg, "15+ min late: 12% out · 30% back" per "More times" row
 filters.js          B6 smart filters: "Train preferences" Skip Acela / No overnight chips, depart-after/back-before (two
                     native range thumbs, 15-min steps), max one-way (the min-hours slider is off the card since
                     2026-12-17; minHours still reads from the URL and Reset clears it); "N of M match" + Reset;
@@ -328,7 +340,7 @@ Neon project `amtrak-explorer`. Connection string lives in Vercel as
 | `events` | growing | usage log |
 | `station_regions` | 535 | B8: `stop_id` (PK, FK stops), `state`, `region`; every train station |
 | `feed_info` | 1 | B9: `loaded_on` (2026-10-11 = copied into Neon), `source`, `note`; `sql/003_feed_info.sql` |
-| `fra_station_performance` | 25,733 | FRA quarterly lateness per train + station, July 2025 to June 2026 (`sql/004`). Loaded 2026-12-31 from files downloaded by hand (the FRA site blocks automated downloads). No weekdays; `avg_minutes_late` is late passengers only; never mix `late_after_minutes` 10 and 15. Not used by the app yet |
+| `fra_station_performance` | 25,733 | FRA quarterly lateness per train + station, July 2025 to June 2026 (`sql/004`). Loaded 2026-12-31 from files downloaded by hand (the FRA site blocks automated downloads). No weekdays; `avg_minutes_late` is late passengers only; never mix `late_after_minutes` 10 and 15. Read by `delays.js` (newest four quarters) |
 
 ### `events` columns (15)
 ```
@@ -356,7 +368,8 @@ Deliberate choices:
   Browser types: `search`, `click`, `home_station` (picker change; `target_id` =
   stop_id, `target_label` = name), `finder` (B5: a Weekend finder search; `target_id` = from
   stop_id, metadata `{out, back, nights, matched, total}`). `click` rows use `target_type` for what
-  was clicked: `station`, `amtrak_link`, `trip_more_times`, `trip_stops` (B2), `show_on_map` (B9).
+  was clicked: `station`, `amtrak_link`, `trip_more_times`, `trip_stops` (B2), `show_on_map` (B9),
+  `delay_list` (B10: "Train by train" opened).
 - `event-store.js` lists insertable columns **explicitly** so a caller can't write
   to unintended columns. Both `api/log.js` and the ask logger go through it.
 - **`event_type = 'ask'`** — one row per `/api/ask` request (success, or an error
@@ -541,7 +554,8 @@ Answerable (PR 3): direct-train times, durations, first/last/fastest train,
 weekday- and date-specific schedules, boarding restrictions, "what serves X".
 Answerable (PR 4): round trips ("leave Friday after 6, back Sunday") with hours at
 the destination, via `plan_weekend`.
-Still not answerable: connections, fares, live delays, holidays, scenery, booking.
+Still not answerable: connections, fares, live delays, holidays, scenery, booking. Past delays (B10)
+are on the browse cards only: giving them to the ask box means a new tool, prompt v7 and an eval run.
 
 ### Known limitations
 
@@ -563,6 +577,10 @@ Replaces the old "the tool is too thin" problem, which `find_trains` and `plan_w
 - **500-character question cap** in `/api/ask` (400 response), a cheap guardrail.
 - **Calendar window:** the feed covers 2026-09-06 to 2027-09-06; dates outside return
   `outsideFeed`.
+- **Past delays (B10) are per train number, not per weekday.** The FRA combines every day of a quarter,
+  so "the Friday 8am train" can't be told from the Monday one. A number can also be retimed (2150 left
+  New York hours later on Oct 12–16, 2026), hence "a train's times may have changed since". No record
+  for commuter trains, the 10xx/11xx Regionals, 15xx Surfliners and a few Canadian stations.
 
 ---
 
@@ -624,7 +642,8 @@ blocked on having enough data to say anything honest.
       (`/api/weekend`, all destinations at once), **B5** travel window (card 04), **B1** trip cards, **B6** filters + empty state, **B8** regions
       (`station_regions` in Neon, "Name, ST" header + cards, Northeast Corridor pill, region chips), **B2** leg
       timeline (`/api/trip`, "Stops" under each card leg), **B9** data freshness (`feed_info`, `/api/feed`) +
-      B3 extras (Show on map, "~86 mi est." tile). **Phase complete 2026-12-13**; next is write-up D. Decided: **no fares** (sheet 04/06 not built),
+      B3 extras (Show on map, "~86 mi est." tile). **Phase complete 2026-12-13**; next is write-up D.
+      Added 2026-12-31: **B10** past delays (`delays.js`) on the trip cards and Route Search. Decided: **no fares** (sheet 04/06 not built),
       **regions yes** (hand-curated `station_regions` table, + West), **holiday ring yes**
       (computed US federal holidays, "schedule may differ"), **freshness = load date only**
       (`feed_info` row, no refresh pipeline), **no sleeper pill**. Still no AI in the browse
@@ -705,6 +724,9 @@ role, outline and raw material).
 - [ ] **Unchecked oddities:** Toronto shows 0 trains from NYP (marked unavailable; border?); the
       finder's "best" pair can be an early or overnight train; "Show on map" never confirmed on a
       real preview (the map CDN is blocked in cloud sessions).
+- [ ] **Past delays, later:** (a) let the ask box use them (new tool, prompt v7, eval run on the Mac);
+      (b) add FY2026 Q4 (Jul–Sep 2026) when the FRA has it: Puriya downloads the file, Claude loads it
+      into `fra_station_performance`; no code change, and the Acela note disappears by itself.
 - [ ] **E, usage analysis:** parked until there is real traffic (the site is behind SSO, PRD D6).
       Test traffic is tagged since 2026-12-16 (`metadata.env` / `metadata.test`); older rows are not.
 

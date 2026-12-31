@@ -410,6 +410,26 @@ would be 100+ queries from NYP.
   the lookup succeeds.
 - Found on the way: B2's "Stops" clicks were logged as `trip_more_times`; now `trip_stops`.
 
+#### B10: Past delays (not on the sheet)
+**Built 2026-12-31.** Puriya: "I want data on past delays, not current", then "utilize this delay related
+data in the app", trip cards included. No AI in the path; the prompt stays v6.
+- **Data:** the FRA's quarterly Station Performance Metric (official, public domain), July 2025 to June
+  2026, 25,733 rows in `fra_station_performance` (`sql/004`). Per train number and arrival station: how
+  many got off, how many were 15+ min late, and by how many minutes on average (late ones only).
+- **What it can't say, so the page never does:** a weekday ("the Friday 8am train"), a share of trains,
+  or an average delay over everyone. Wording: "44% of passengers arrived 15+ min late, by about 46 min".
+- **Trip cards:** one line under OUT (measured at the destination) and BACK (measured at home); "More
+  times" rows get "15+ min late: 12% out · 30% back". The finder's notes say where the numbers come from.
+- **Route Search:** that day's trains added up in one sentence, tiles for the least and most often late
+  (3+ records), "Train by train (17)" closed list (`click`, `target_type` `delay_list`), the source note.
+- **"Not enough delay data"** below 2 quarters in which the train really ran (300+ passengers at its
+  busiest station) or 100 passengers at the station. Found while testing: train 1003, used one day a
+  quarter, would have read "38% late, by 13h 43m" from two trips. The bar gives the same trains at
+  250 and 300; it costs 8 of 469 trains their figure (counted on a June 2026 copy of the timetable).
+- Acela counted 10+ min as late until September 2025; those rows are left out, never mixed in.
+- **Checked:** every one of the 7,459 train + station pairs against a second, separate sum of the files.
+- Fixed on the way: trip cards were too wide on phones under ~385 px (one line couldn't wrap).
+
 #### Order and size (guesses)
 
 | Step | PR | Size |
@@ -423,6 +443,7 @@ would be 100+ queries from NYP.
 | 7 | B8 regions (seed, chips, B3 eyebrow) | medium |
 | 8 | B2 overnight timeline | medium |
 | 9 | B9 freshness + B3 extras | small |
+| 10 | B10 past delays (added 2026-12-31) | medium |
 
 B3 (destination header, built 2026-10-28) keeps its v1 notes below.
 

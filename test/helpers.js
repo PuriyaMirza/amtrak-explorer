@@ -93,7 +93,8 @@ export function fakeSql({
       return trains.flatMap((train, i) => {
         const row = delays[`${train}|${ends[i]}`]
         return row
-          ? [{ train, station: ends[i], quarters: 4, from_month: 'Jul 2025', to_month: 'Jun 2026', acela_from: 'Oct 2025', ...row }]
+          ? [{ train, station: ends[i], quarters: 4, from_month: 'Jul 2025', to_month: 'Jun 2026',
+              acela_from: train >= 2000 && train < 2300 ? 'Oct 2025' : null, ...row }]
           : []
       })
     }

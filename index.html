@@ -371,8 +371,9 @@
 
       const line = delayLine(overall)
       const tile = (label, t) =>
-        `<div class="stat"><span class="stat-value">${escapeHtml(delayFigures(t.delay).share)}</span>` +
-        `<span class="stat-label">${label}</span><span class="stat-label">Train ${escapeHtml(t.train)}, ${escapeHtml(t.depart)}</span></div>`
+        `<div class="stat"><span class="stat-value">${escapeHtml(delayFigures(t.delay).share)}</span><span class="stat-label">${label}</span>` +
+        // &nbsp;: on a phone the line breaks before the time, not inside it
+        `<span class="stat-label">Train ${escapeHtml(t.train)}, ${escapeHtml(`${t.depart} ET`).replaceAll(' ', '&nbsp;')}</span></div>`
       const row = (t) => {
         const figures = t.delay && delayFigures(t.delay)
         return `<tr><td>${escapeHtml(t.depart)}</td>` +

@@ -73,7 +73,7 @@ export async function trainDelays(sql, arrivals) {
       where quarter_start >= (select max(quarter_start) - interval '9 months' from fra_station_performance)
     ),
     per_quarter as (
-      select f.train_number, f.station_code, f.passengers, f.late_passengers, f.avg_minutes_late,
+      select f.train_number, f.station_code, f.route, f.passengers, f.late_passengers, f.avg_minutes_late,
         max(f.passengers) over (partition by f.train_number, f.quarter_start) as busiest_station
       from fra_station_performance f
       join span on f.quarter_start >= span.first_quarter
@@ -87,7 +87,7 @@ export async function trainDelays(sql, arrivals) {
       coalesce(sum(q.late_passengers * q.avg_minutes_late), 0)::int as late_minutes,
       to_char(span.first_quarter, 'Mon YYYY') as from_month,
       to_char(span.last_quarter + interval '2 months', 'Mon YYYY') as to_month,
-      to_char(span.last_acela_10 + interval '3 months', 'Mon YYYY') as acela_from
+      case when bool_or(q.route = 'Acela') then to_char(span.last_acela_10 + interval '3 months', 'Mon YYYY') end as acela_from
     from unnest(${trains}::int[], ${stations}::text[]) as w(train, station)
     join per_quarter q on q.train_number = w.train and q.station_code = w.station
     cross join span
@@ -109,13 +109,15 @@ export async function trainDelays(sql, arrivals) {
       }
       return null
     },
-    note: records.size > 0 ? delayNote(rows[0]) : null,
+    note: records.size > 0 ? delayNote(rows) : null,
   }
 }
 
-function delayNote({ from_month, to_month, acela_from }) {
+function delayNote(rows) {
+  const [{ from_month, to_month }] = rows
+  const acelaFrom = rows.find((r) => r.acela_from)?.acela_from // only when an Acela is among them
   return `Past delays: US federal railroad data (FRA), ${from_month} – ${to_month}` +
-    `${acela_from ? `, Acela from ${acela_from}` : ''}. All days of the week together, matched by train number; ` +
+    `${acelaFrom ? `, Acela from ${acelaFrom}` : ''}. All days of the week together, matched by train number; ` +
     "a train's times may have changed since."
 }
 

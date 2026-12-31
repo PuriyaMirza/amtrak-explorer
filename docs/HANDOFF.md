@@ -1,6 +1,6 @@
 # Handoff: start here
 
-Updated **2026-12-17**, after the mobile redesign (Figma 599:2287) and map/background tuning. Read this, then `CLAUDE.md` (how to work,
+Updated **2026-12-31**, after past delays (B10) were added to the browse cards. Read this, then `CLAUDE.md` (how to work,
 architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse spec).
 
 ## Paste this to start the next session
@@ -19,7 +19,10 @@ architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse sp
   NYP → DC result" (file `z1KG6ozWc2BW0Eg6SqX5QK`, node 599:2287). Title "Amtrak Explorations"; the
   floating search bar is the only station search; card 01 "Route Search" (From/To, stat tiles,
   Routes pills); the Weekend finder loads only after "View weekend trips".
-- `npm test`: **480 pass**. Live on Vercel (behind SSO).
+- **Past delays: built** (PR 63, 2026-12-31; PRD §7.1 B10). Four quarters of official FRA figures (July 2025
+  to June 2026) are in Neon; `delays.js` puts "44% of passengers arrived 15+ min late, by about 46 min" on
+  every trip card leg and a "Past delays" block in Route Search. The ask box doesn't use them.
+- `npm test`: **507 pass**. Live on Vercel (behind SSO).
 - **Write-up #1 (roadmap D): paused** after section 2. Draft on `main` in `docs/writeup-1-evals.md`.
 - **Prompt still v6**, eval 42/42 (2026-10-30). Nothing since touched the AI path.
 
@@ -36,6 +39,8 @@ architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse sp
 | #57, #58 | Phone map taller, reaching behind the title and faded under it; tighter title spacing; see-through search bar |
 | #59 | **2026-12-17:** mobile redesign (above) + map tuning, see below |
 | #60 | **2026-12-17:** background darker: `#0f100e` on phones, `#141513` on desktop (was `#191a18`) |
+| #62 | **2026-12-18:** map re-measures its canvas when its box changes (the "squished" map) |
+| #63 | **2026-12-31:** past delays (above), and trip cards that fit phones under 385 px |
 
 **2026-12-17 in detail (PRs 59–60):**
 - **Laptops:** the globe circle is 600 mi for every station (`WIDE_MILES`), drawn 1.25x bigger
@@ -51,7 +56,8 @@ architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse sp
   length", "Train preferences"; min-hours slider off the card (still read from the URL).
 - **Background:** one variable, `--ground-rgb` in `styles.css`, switches at 761 px wide.
 
-Database changes since 2026-12-13: `station_regions` +10 rows (535; short-named stations, 2026-12-15).
+Database changes since 2026-12-13: `station_regions` +10 rows (535; short-named stations, 2026-12-15);
+new table `fra_station_performance` (25,733 rows, `sql/004`, 2026-12-31).
 PR 10 closed as a duplicate of #11 (2026-12-16).
 
 ## What to do next (Puriya picks)
@@ -74,6 +80,10 @@ PR 10 closed as a duplicate of #11 (2026-12-16).
    - San Diego still leaves ~130 px empty above the search bar on phones (the land ends at the
      border); let it zoom further (`PHONE_FILL_MAX_WIDTH` above 1.7), at the cost of LA and the
      eastern stations running off the sides?
+
+7. **Past delays, next steps** (either, or neither):
+   - Let the ask box answer "how late is the 8am to Boston?": a new tool, prompt v7 and an eval run.
+   - Add July to September 2026 once the FRA has it: Puriya downloads the file by hand, Claude loads it.
 
 Decided 2026-12-16, don't reopen: **RLS on `events` stays** (inert, documented); **no eval "Run
 all" button**; **no-WebGL map stays fixed** (no 2D version).
