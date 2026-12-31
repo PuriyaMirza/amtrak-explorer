@@ -666,6 +666,9 @@ blocked on having enough data to say anything honest.
       (`feed_info` row, no refresh pipeline), **no sleeper pill**. Still no AI in the browse
       path; the prompt stays v6. `schedule.js` and `weekend.js` return plain data so each
       endpoint is a thin handler like `api/search.js`.
+- [ ] **Which train should I take? (B11–B14).** Specced 2026-12-31 in **PRD §7.2**, nothing built yet: the
+      day's trains with a more punctual one nearby, "Arrive by", Acela or Regional, My trains. The rules were
+      tested on the FRA data first (table in the spec). No AI in the path.
 
 ### Parked ideas
 - **Weather tool** — another tool alongside the three above. Use
@@ -726,6 +729,7 @@ Refreshed **2026-12-16**. **Start with `docs/HANDOFF.md`** (current state, and t
 role, outline and raw material).
 
 **To do (Puriya picks):**
+- [ ] **Review the spec "Which train should I take?"** (PRD §7.2, two decisions at its end), then build B11.
 - [ ] **Write-up D**, in progress: `docs/writeup-1-evals.md` has sections 1–2; resume at section 3
       (interview question: why fixed-rule scoring instead of an AI judge, and what it costs).
 - [ ] **Rebuild PR 27 later** ("</>" panel: the SQL behind each request). Decided 2026-12-16: don't
@@ -744,7 +748,10 @@ role, outline and raw material).
       Benson, Tucson, Maricopa, Yuma, Winslow, Flagstaff and Kingman an hour too late from November to
       March, so the app (ask box too) shows wrong times there: Kingman → Needles takes 0 min in January, 60
       in October. Seen in the June 2026 copy, check the live one. Fix it in schedule.js or the data; then
-      HOUR_LATE_IN_WINTER in delays.js can go.
+      HOUR_LATE_IN_WINTER in delays.js can go. **Late trains in the west:** five trains that start after
+      9 PM Pacific or 11 PM Central (2, 343, 422, 551, 595) are listed a day early, in the ask box too. The feed
+      writes their start as 0:25 instead of 24:25: Hiawatha 343 leaves Chicago at 11:25 PM on Fridays (Amtrak's
+      timetable of September 2025), the app says Friday 12:25 AM ET. Not fixed.
 - [ ] **Past delays, later:** (a) let the ask box use them (new tool, prompt v7, eval run on the Mac);
       (b) add FY2026 Q4 (Jul–Sep 2026) when the FRA has it: Puriya downloads the file, Claude loads it
       into `fra_station_performance` and runs `node scripts/check-delays.js`; the Acela note disappears by

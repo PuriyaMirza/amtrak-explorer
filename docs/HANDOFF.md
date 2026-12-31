@@ -82,7 +82,9 @@ PR 10 closed as a duplicate of #11 (2026-12-16).
      border); let it zoom further (`PHONE_FILL_MAX_WIDTH` above 1.7), at the cost of LA and the
      eastern stations running off the sides?
 
-7. **Past delays, next steps** (either, or neither):
+7. **Past delays, next steps** (any, or none):
+   - **"Which train should I take?"** (B11–B14): specced 2026-12-31 in PRD §7.2, nothing built. Puriya
+     answers the two decisions at its end, then B11 comes first.
    - Let the ask box answer "how late is the 8am to Boston?": a new tool, prompt v7 and an eval run.
    - Add July to September 2026 once the FRA has it: Puriya downloads the file by hand, Claude loads it
      and runs `node scripts/check-delays.js`.
