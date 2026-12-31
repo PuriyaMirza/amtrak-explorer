@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { planWeekend, TRAIN_LIST_LIMIT, DEFAULT_PAIR_LIMIT } from '../weekend.js'
 import { clockLabelToMinutes } from '../schedule.js'
 import { askQuestion, WEEKEND_PAIR_MAX } from '../ask-core.js'
-import { fakeAnthropic, fakeSql, toolUseFor, textResponse } from './helpers.js'
+import { fakeAnthropic, fakeSql, toolUseFor, textResponse, quarterRows } from './helpers.js'
 
 // ---------------------------------------------------------------------------
 // Fixtures. Leg rows have the shape the legs query in schedule.js returns (see
@@ -353,6 +353,24 @@ test('plan_weekend through askQuestion: real pairs go back to the model, rowCoun
   assert.equal(call.result.pairs[0].hoursAtDestination, 48.5)
   const sent = anthropic.calls[1].messages.at(-1).content[0].content
   assert.match(sent, /"hoursAtDestination":48\.5/)
+})
+
+test('B10: past delays stay out of the ask box (browse screen only: prompt v6 and its eval results still hold)', async () => {
+  const stops = [...STOPS, { stop_id: 'BOS', stop_name: 'Boston South Station', stop_timezone: 'America/New_York' }]
+  const legs = { 'NYP>BOS': [leg('2153', 'Acela', hms(17, 0), hms(20, 40), only('friday'))], 'BOS>NYP': [leg('2190', 'Acela', hms(15, 0), hms(18, 45), only('sunday'))] }
+  const delays = { '2153|BOS': quarterRows(1000, 440, 46), '2190|NYP': quarterRows(1000, 40, 20) }
+  const sql = fakeSql({ stops, legs, delays })
+  const anthropic = fakeAnthropic([
+    toolUseFor('plan_weekend', { from: 'NYP', to: 'BOS', outDate: '2026-09-18', returnDate: '2026-09-20' }),
+    toolUseFor('find_trains', { from: 'NYP', to: 'BOS', date: '2026-09-18' }),
+    textResponse('ok'),
+  ])
+  const result = await askQuestion({ anthropic, sql, question: 'Boston?', now: NOW })
+  assert.deepEqual(result.toolCalls.map((c) => c.rowCount), [1, 1], 'both tools found the train')
+  const sent = [1, 2].map((i) => anthropic.calls[i].messages.at(-1).content[0].content).join()
+  assert.match(sent, /"train":"2153"/)
+  assert.doesNotMatch(sent, /delay|late_?passengers/i)
+  assert.ok(!sql.calls.some((c) => c.text.includes('/* train delays */')))
 })
 
 test('plan_weekend: a model-supplied `today` (and other unknown fields) is ignored; the real clock is used', async () => {

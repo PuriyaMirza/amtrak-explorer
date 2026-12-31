@@ -50,6 +50,7 @@ import {
 import { stationName } from './home-station.js'
 import { regionMap } from './stations.js'
 import { REGION_BY_KEY } from './regions.js'
+import { trainDelays } from './delays.js'
 
 export const DEFAULT_PAIR_LIMIT = 10
 // Most trains listed per direction. The pairs are built from ALL trains; this
@@ -512,11 +513,14 @@ export function matchDestinations(prepared, filters, { outDate, returnDate, with
 //   outDate     'YYYY-MM-DD'; returnDate 'YYYY-MM-DD', same day up to FINDER_MAX_NIGHTS later
 //   filters     see normalizeFinderFilters
 //
-// Two queries in total (findDirectTrainsAll out and back), however many
-// destinations. Returns plain data:
+// A fixed number of queries, however many destinations: the trains out and back
+// (findDirectTrainsAll) with the regions, then the delay records. Returns plain data:
 //   { from, outDate, returnDate, nights, destinations, total, matched, suggestions,
-//     regionCounts, outsideFeed, notes }
-// Each destination's station has `state` and `regions` (B8).
+//     regionCounts, delayPeriod, outsideFeed, notes }
+// Each destination's station has `state` and `regions` (B8). Each leg of a pair
+// has `delay` (B10): that train's record where the leg ends, or null without enough
+// data; delayPeriod ('Jul 2025 – Jun 2026') is what they cover, null without any.
+// incomplete: true is added when the regions or delays couldn't be looked up.
 // total   = destinations with at least one round trip and NO filters
 // matched = destinations left with the filters (destinations.length)
 export async function planWeekendAll(sql, { from, outDate, returnDate, filters, to = null } = {}) {
@@ -534,7 +538,7 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters, 
   const result = {
     from: { stop_id: home.stop_id, name: stationName(home.stop_id, home.name) },
     outDate, returnDate, nights,
-    destinations: [], total: 0, matched: 0, suggestions: [], regionCounts: [], outsideFeed: false, notes: [],
+    destinations: [], total: 0, matched: 0, suggestions: [], regionCounts: [], delayPeriod: null, outsideFeed: false, notes: [],
   }
 
   // B8: every station's state + regions, fetched alongside the trains. A
@@ -545,6 +549,7 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters, 
     findDirectTrainsAll(sql, { stopId: home.stop_id, date: returnDate, direction: 'to' }),
     regionMap(sql).catch((err) => {
       console.error('regionMap failed:', err)
+      result.incomplete = true
       return new Map()
     }),
   ])
@@ -596,5 +601,29 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters, 
   if (destinations.some((d) => d.station.timezone && d.station.timezone !== FEED_TIMEZONE)) {
     result.notes.push('Some destinations keep a different local clock than the Eastern times shown.')
   }
+  // Decoration: if the lookup fails the trips still show, without delay lines.
+  try {
+    // The note is for the whole page, "More times" included: any Acela to choose from counts.
+    const acela = !f.skipAcela && pool.some((p) => [...p.outTrains, ...p.backTrains].some((t) => t.route === 'Acela'))
+    await addDelays(sql, result, acela)
+  } catch (err) {
+    console.error('trainDelays failed:', err)
+    result.incomplete = true
+  }
   return result
+}
+
+// B10: puts each leg's delay record on it (delays.js), all cards in one query.
+// Out is measured where it arrives (the destination), back at the home station.
+async function addDelays(sql, result, acela) {
+  const legs = result.destinations.flatMap((d) =>
+    [d.best, ...(d.pairs ?? [])].flatMap(({ out, back }) => [
+      { leg: out, station: d.station.stop_id },
+      { leg: back, station: result.from.stop_id },
+    ]))
+  const { delays, period, note } = await trainDelays(sql,
+    legs.map(({ leg, station }) => ({ train: leg.train, station, arrive: leg.arrive })), { acela })
+  legs.forEach(({ leg }, i) => { leg.delay = delays[i] })
+  result.delayPeriod = period
+  if (note) result.notes.push(note)
 }

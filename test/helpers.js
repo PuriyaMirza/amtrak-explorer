@@ -1,4 +1,5 @@
 // Shared fakes for the tests. No network anywhere in this directory.
+import { USUAL_TIMES } from '../usual-times.js'
 
 // A fake Anthropic client. Hand it the responses it should return, one per
 // call to messages.create(); it records what it was sent. The request is
@@ -50,6 +51,8 @@ export function textResponse(text, usage = { input_tokens: 150, output_tokens: 3
 //   legMiles (schedule.js): `miles`, keyed "FROM>TO" -> { train, stops, miles }
 //   feedInfo (feed.js): `feed`, the feed_info row joined with the calendar days
 //   regionOf (stations.js): `regions`, keyed stop_id -> { state, region }
+//   trainDelays (delays.js): `delays`, keyed "train|station" -> its rows, one per
+//     quarter (see quarterRows); `delaysFail` breaks only this query
 //   weekend finder (findDirectTrainsAll): `fanOut`, keyed "from:NYP" / "to:NYP"
 //     -> rows shaped like the legs query plus other_id / other_name / other_tz
 export function fakeSql({
@@ -65,6 +68,8 @@ export function fakeSql({
   tripRows = {},
   miles = {},
   feed = null,
+  delays = {},
+  delaysFail = null,
 } = {}) {
   const calls = []
   const sql = async (strings, ...values) => {
@@ -81,6 +86,12 @@ export function fakeSql({
     if (text.includes('/* trip stops */')) return tripRows[values[0]] ?? []
     // schedule.js legMiles. values = [from, to]; miles = { 'NYP>PHL': { train, stops, miles } }
     if (text.includes('/* leg miles */')) return miles[`${values[0]}>${values[1]}`] ? [miles[`${values[0]}>${values[1]}`]] : []
+    // delays.js trainDelays. values = [trains, stations]
+    if (text.includes('/* train delays */')) {
+      if (delaysFail) throw new Error(delaysFail)
+      const [trains, ends] = values
+      return trains.flatMap((train, i) => (delays[`${train}|${ends[i]}`] ?? []).map((row) => ({ train, station: ends[i], ...row })))
+    }
     // feed.js feedInfo: the one feed_info row (null = no row)
     if (text.includes('/* feed info */')) return feed ? [feed] : []
     if (text.includes('from stops s')) return stations
@@ -125,6 +136,50 @@ export function fakeSql({
   }
   return sql
 }
+
+// One train's delay rows for one station: the totals spread evenly over the quarters.
+// Pick numbers that divide.
+export const QUARTERS = ['2025-07-01', '2025-10-01', '2026-01-01', '2026-04-01']
+export const quarterRows = (passengers, late, averageMinutes, quarters = QUARTERS) => quarters.map((quarter) => ({
+  quarter, passengers: passengers / quarters.length, late_passengers: late / quarters.length, avg_minutes: averageMinutes,
+}))
+
+// Gives the fixture trains a usual arrival time (minutes after midnight), instead of the
+// real ones in usual-times.js, which change whenever that file is generated again.
+// Each test file runs in its own process, so nothing leaks to the others.
+export function setUsualTimes(times) {
+  for (const train of Object.keys(USUAL_TIMES)) delete USUAL_TIMES[train]
+  Object.assign(USUAL_TIMES, times)
+}
+
+// A tiny fake document: just enough DOM for map.js, trip-cards.js and finder.js.
+export class FakeNode {
+  constructor(tag) {
+    Object.assign(this, { tag, children: [], className: '', listeners: {}, _text: null, open: false, dataset: {}, style: {}, attributes: {} })
+  }
+  set textContent(t) { this._text = String(t); this.children = [] }
+  get textContent() { return this._text ?? this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join(' ') }
+  get ownerDocument() { return fakeDoc }
+  get classList() {
+    const without = (name) => this.className.split(' ').filter((n) => n && n !== name)
+    const toggle = (name, on) => { this.className = [...without(name), ...(on ? [name] : [])].join(' ') }
+    return { toggle, add: (name) => toggle(name, true) }
+  }
+  scrollIntoView() {}
+  // innerHTML must never be used: make any use of it fail loudly.
+  set innerHTML(_) { throw new Error('innerHTML used') }
+  append(...nodes) { this.children.push(...nodes) }
+  appendChild(node) { this.append(node); return node }
+  replaceChildren(...nodes) { this.children = nodes; this._text = null }
+  setAttribute(name, value) { this.attributes[name] = value }
+  getAttribute(name) { return this.attributes[name] ?? null }
+  addEventListener(type, fn) { this.listeners[type] = fn }
+  find(pred) { if (pred(this)) return this; for (const c of this.children) { const f = c.find?.(pred); if (f) return f } return null }
+  findAll(pred, out = []) { if (pred(this)) out.push(this); for (const c of this.children) c.findAll?.(pred, out); return out }
+}
+export const fakeDoc = { createElement: (tag) => new FakeNode(tag), createTextNode: (text) => text }
+export const byClass = (name) => (n) => n.className === name
+export const settle = () => new Promise((r) => setTimeout(r, 0))
 
 // Minimal Vercel-style req/res for testing a handler directly.
 export function mockRes() {

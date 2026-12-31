@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { destinationSummary, median, formatMinutes } from '../destination.js'
 import { createHandler } from '../api/destination.js'
-import { fakeSql, mockRes } from './helpers.js'
+import { fakeSql, mockRes, quarterRows, setUsualTimes } from './helpers.js'
 
 // Same fixture shape as test/schedule.test.js: seconds after the service
 // day's midnight, one flag per weekday, calendar window as YYYYMMDD numbers.
@@ -203,4 +203,64 @@ test('B9: a matched pair carries legMiles; none (null) without a train or on a f
   const f = await destinationSummary(flaky, { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
   assert.equal(f.distance, null)
   assert.equal(f.trainsPerDay, 5)
+})
+
+// ---- B10: past delays ----
+
+const DELAYS = {
+  '66|BOS': quarterRows(1000, 180, 47), '1150|BOS': quarterRows(1000, 180, 47),
+  '2150|BOS': quarterRows(1000, 440, 46), '1168|BOS': quarterRows(1000, 100, 49),
+}
+// 1150 used to arrive at 2:00 PM (now 11:07 AM), 2999 has no usual time
+setUsualTimes({ 66: { BOS: 34 * 60 + 5 }, 1150: { BOS: 14 * 60 }, 2150: { BOS: 11 * 60 + 44 }, 1168: { BOS: 23 * 60 + 36 } })
+
+test('B10: that day\'s trains with their past delays into the destination, in departure order', async () => {
+  const sql = fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS }, delays: DELAYS })
+  const { delays } = await destinationSummary(sql, { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.deepEqual(delays.trains.map((t) => [t.train, t.depart, t.delay?.latePassengers ?? null]), [
+    ['66', '5:44 AM', 180], ['1150', '6:53 AM', null], ['2150', '7:57 AM', 440], ['1168', '7:00 PM', 100], ['2999', '11:30 PM', null],
+  ])
+  assert.deepEqual([delays.least.train, delays.most.train], ['1168', '2150'])
+  assert.deepEqual(delays.overall, { passengers: 3000, latePassengers: 720, lateMinutes: 33600 })
+  const [trains, stations] = sql.calls.find((c) => c.text.includes('/* train delays */')).values
+  assert.deepEqual(trains, [66, 2150, 1168])
+  assert.ok(stations.every((s) => s === 'BOS'), 'where the traveler gets off')
+})
+
+test('api/destination: preview=1 (the map pins) has the train numbers and looks up nothing else', async () => {
+  const get = async (query) => {
+    const sql = fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS }, delays: DELAYS, miles: { 'NYP>BOS': { train: '66', stops: 14, miles: 229.4 } }, regions: { BOS: { state: 'MA', region: 'Northeast' } } })
+    const res = mockRes()
+    await createHandler({ makeSql: () => sql })({ method: 'GET', query: { to: 'BOS', date: '2026-10-29', ...query } }, res)
+    assert.equal(res.statusCode, 200)
+    return { body: res.body, extras: sql.calls.filter((c) => /train delays|leg miles|station_regions/.test(c.text)).length }
+  }
+  const full = await get({})
+  const pin = await get({ preview: '1' })
+  assert.equal(full.extras, 3)
+  assert.equal(pin.extras, 0)
+  assert.deepEqual([pin.body.distance, pin.body.delays, pin.body.to.state], [null, null, null])
+  for (const key of ['ok', 'trainsPerDay', 'fastest', 'earliest', 'latest', 'routes', 'notes']) assert.deepEqual(pin.body[key], full.body[key], key)
+  assert.equal((await get({ preview: 'yes' })).extras, 3, 'anything but 1 is the full answer')
+})
+
+test('B10: a day with a single train has its past delays too', async () => {
+  const sql = fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS.slice(0, 1) }, delays: DELAYS })
+  const { trainsPerDay, delays } = await destinationSummary(sql, { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.equal(trainsPerDay, 1)
+  assert.deepEqual([delays.trains.length, delays.overall.passengers, delays.least], [1, 1000, null])
+})
+
+test('B10: null without trains that day (and no query), and when the lookup fails', async (t) => {
+  const quiet = fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS }, delays: DELAYS })
+  const none = await destinationSummary(quiet, { from: 'NYP', to: 'BOS', date: '2026-11-01', today: TODAY })
+  assert.equal(none.delays, null)
+  assert.ok(!quiet.calls.some((c) => c.text.includes('/* train delays */')))
+
+  const log = t.mock.method(console, 'error', () => {})
+  const broken = fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS }, delaysFail: 'boom' })
+  const s = await destinationSummary(broken, { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.equal(s.delays, null)
+  assert.equal(s.trainsPerDay, 5, 'the rest of the card is untouched')
+  assert.equal(log.mock.callCount(), 1)
 })

@@ -2,8 +2,9 @@ import { neon } from '@neondatabase/serverless'
 import { destinationSummary } from '../destination.js'
 import { resolveHomeStation } from '../ask-core.js'
 
-// GET /api/destination?to=PHL[&from=NYP][&date=2026-10-31]
+// GET /api/destination?to=PHL[&from=NYP][&date=2026-10-31][&preview=1]
 //   → destinationSummary (destination.js): the destination header numbers.
+//     preview=1 (the map's pins) leaves out what the small popup doesn't show.
 //
 // Thin on purpose, like api/search.js: validate, build the client, call the
 // shared function. No query logic here (CLAUDE.md, "The architecture rule").
@@ -34,7 +35,7 @@ export function createHandler({ makeSql }) {
     try {
       const sql = makeSql()
       const home = await resolveHomeStation(sql, typeof req.query?.from === 'string' ? req.query.from : undefined)
-      const data = await destinationSummary(sql, { from: home.stop_id, to, date })
+      const data = await destinationSummary(sql, { from: home.stop_id, to, date, extras: req.query?.preview !== '1' })
       return res.status(200).json(data)
     } catch (err) {
       console.error('destination failed:', err)
