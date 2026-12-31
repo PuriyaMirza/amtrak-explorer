@@ -1,6 +1,6 @@
 # Handoff: start here
 
-Updated **2026-12-31**, after past delays (B10) were added to the browse cards. Read this, then `CLAUDE.md` (how to work,
+Updated **2026-12-31**, after "Which train?" (B11) was added to Route Search. Read this, then `CLAUDE.md` (how to work,
 architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse spec).
 
 ## Paste this to start the next session
@@ -23,7 +23,11 @@ architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse sp
   to June 2026) are in Neon; `delays.js` puts "44% of passengers arrived 15+ min late, by about 46 min" on
   every trip card leg and a "Past delays" block in Route Search. A train that has moved by an hour or more
   since June 2026 shows "Not enough delay data". The ask box doesn't use any of it.
-- `npm test`: **523 pass**. Live on Vercel (behind SSO).
+- **"Which train?": built** (PR 64, 2026-12-31; PRD §7.2 B11). Route Search lists the day's trains; under each
+  one, up to two clearly more punctual trains that leave within an hour, with what they cost in time. The card's
+  date is now a date field. `scripts/check-delays.js` grades the suggestions on every new quarter (93% right on
+  weekdays now).
+- `npm test`: **544 pass**. Live on Vercel (behind SSO).
 - **Write-up #1 (roadmap D): paused** after section 2. Draft on `main` in `docs/writeup-1-evals.md`.
 - **Prompt still v6**, eval 42/42 (2026-10-30). Nothing since touched the AI path.
 
@@ -42,6 +46,7 @@ architecture, eval history) and `docs/PRD.md` (decisions; §7.1 is the browse sp
 | #60 | **2026-12-17:** background darker: `#0f100e` on phones, `#141513` on desktop (was `#191a18`) |
 | #62 | **2026-12-18:** map re-measures its canvas when its box changes (the "squished" map) |
 | #63 | **2026-12-31:** past delays (above), and trip cards that fit phones under 385 px |
+| #64 | **2026-12-31:** the spec "Which train should I take?" (B11–B14) and its first part, B11 (above) |
 
 **2026-12-17 in detail (PRs 59–60):**
 - **Laptops:** the globe circle is 600 mi for every station (`WIDE_MILES`), drawn 1.25x bigger
@@ -83,8 +88,8 @@ PR 10 closed as a duplicate of #11 (2026-12-16).
      eastern stations running off the sides?
 
 7. **Past delays, next steps** (any, or none):
-   - **"Which train should I take?"** (B11–B14): specced 2026-12-31 in PRD §7.2, nothing built. Puriya
-     answers the two decisions at its end, then B11 comes first.
+   - **"Which train should I take?"** (PRD §7.2): B11 is built. Next is B12, "Arrive by"; then B13, a separate
+     QA, and B14.
    - Let the ask box answer "how late is the 8am to Boston?": a new tool, prompt v7 and an eval run.
    - Add July to September 2026 once the FRA has it: Puriya downloads the file by hand, Claude loads it
      and runs `node scripts/check-delays.js`.

@@ -423,7 +423,7 @@ data in the app", trip cards included. No AI in the path; the prompt stays v6.
   below say where the numbers come from.
 - **Route Search:** that day's trains added up in one sentence ("Data for 12 of 17 trains."), tiles for the
   lowest and highest share late (3+ records), "Train by train (17)" closed list (`click`, `target_type`
-  `delay_list`), the source note.
+  `delay_list`), the source note. The list was replaced by "Which train?" the same day (§7.2 B11).
 - **"Not enough delay data"** below 2 quarters or 100 passengers at the station, and for a train that now
   arrives an hour or more from its usual time. A number outlives its time: Acela 2265 left Boston at 9:25 AM
   until June 2026 and at 11:10 since, and its record is about the 9:25. The usual times come from Amtrak's
@@ -479,7 +479,7 @@ on the preview). v2 additions are in B8 and B9.
 
 ### 7.2 Which train should I take? (B11–B14)
 
-**Status:** spec, 2026-12-31, for Puriya's review (two decisions at the end). Nothing here is built. The
+**Status:** B11 is built (2026-12-31, PR 64). B12–B14 are specs. Puriya took both defaults at the end. The
 request: a feature "that helps frequent Amtrak travelers make decisions about which train to take".
 
 **Problem.** B10 shows how late each train has run, but the reader has to compare the trains. Trains close to
@@ -498,7 +498,7 @@ All four use data already in Neon. No AI in the path; the prompt stays v6.
 #### What the data says (tested 2026-12-31)
 
 Every direct route (here: from one station to another) on one weekday, Saturday and Sunday of June 2026,
-against the four FRA quarters. The test scripts come into the repo with B11. The examples below are from the
+against the four FRA quarters. B11's test is in the repo (step 5 of `scripts/check-delays.js`). The examples below are from the
 live timetable for Fri, Jan 8, 2027.
 
 | Question | Result | Rule that follows |
@@ -514,11 +514,10 @@ live timetable for Fri, Jan 8, 2027.
 
 - **Place:** Route Search. The new list "Which train?" replaces B10's "Train by train" table. The rest of
   the Past delays block stays.
-- **Day:** Route Search only shows today's trains now. The date at the top right becomes a date field, from
-  today to the end of the feed. `/api/destination` already accepts `date`.
+- **Day:** the date at the top right of the card is a date field, from today to the end of the feed.
 - **Data:** `/api/destination` returns the day's trains as a list of their own (times, duration, delay
   record), so they still show when the delay lookup fails. No new query. The longest list (New York →
-  Philadelphia) grows from 9 to about 30 KB before compression.
+  Philadelphia) is 12 KB, 3 KB compressed.
 - **Logic:** `train-choice.js`, pure functions that run in the browser. Changing the time needs no request.
 - **"With delays"** = timetable time + the minutes lost to delays of 15+ min, averaged over all passengers.
   B10 ruled out an average over everyone; this is the one exception. A note says that shorter delays
@@ -548,17 +547,26 @@ Which train?     [ Leave after 11:00 AM ]     [ Arrive by ]
 - **A train is suggested when** it leaves within 60 min of yours (before or after), its share late is at
   least 10 points lower, and with delays its trip is at most 30 min longer. The last rule keeps out trains
   like the overnight 66, which is punctual but takes 7 hours to New York.
-- **At most two:** the nearest one before and the nearest one after.
+- **At most two:** the nearest one before and the nearest one after (or at the same minute).
 - **No figure:** "Not enough delay data". Such a train gets no suggestion and is never suggested.
-- **List:** starts now (today) or with the first train (other days); six trains, then "Show more".
+- **List:** starts now (today) or with the first train (other days); six trains, then "Show more". "Show
+  earlier" adds the six before. The picked day and time stay for the next station.
 - **Graded every quarter:** when a new FRA file is loaded, `scripts/check-delays.js` also reports how many
   suggestions from the older quarters were right in the new one. Under 80% on weekdays = stop and look.
 
-Done when:
+Added while building:
+- **Under 20 late passengers, no minutes are added,** as in B10: they can all come from one bad day.
+- **Today, a train that is due to have left is never suggested.** In the list it reads "Earlier today".
+- **A tapped suggestion** goes to that train in the list and marks it.
+
+Checked:
 - New York → Boston: the 5:38 PM suggests the 5:07 PM (14% late, 31 min earlier, 9 min shorter with delays).
-- For every route on a weekday, a Saturday and a Sunday, figures and suggestions match a second calculation
-  outside the app: 0 differences.
-- It works from 320 to 1280 px, with a keyboard and with a screen reader.
+- Every route on a Wednesday, a Saturday and a Sunday, and the Wednesday also as "today, 1:40 PM": 75,518
+  lists, 169,769 rows and 6,270 suggestions, word for word the same as in a second calculation outside the
+  app (June 2026 copy of the timetable, dates in January 2027).
+- In Chromium from 320 to 1280 px, with the keyboard, with the delay lookup failing, and what a screen reader
+  gets. Not on a real iPhone, in Safari, or with a real screen reader.
+- The first grade, newest quarter: right in 93% of weekday, 90% of Saturday, 87% of Sunday suggestions.
 
 #### B12: Arrive by
 
@@ -628,7 +636,7 @@ Done when: a saved train survives a reload; damaged storage and an unknown stati
 example above matches.
 
 #### How we know it works
-- **The rule:** the quarterly grade in B11 (weekdays 88% now).
+- **The rule:** the quarterly grade in B11 (weekdays: 88% over four quarters, 93% in the newest one).
 - **Use,** once there is real traffic: how often a suggestion or a safer choice is tapped, and whether people
   with a saved train come back within 14 days more often than others.
 
@@ -640,13 +648,13 @@ live delays, reminders, and answers in the ask box (new tool, prompt v7, eval ru
 
 | Step | PR | Claude's time |
 |---|---|---|
-| 1 | B11, with the date field and the quarterly grade | ~1 h |
+| 1 | B11, with the date field and the quarterly grade | done |
 | 2 | B12 | ~30 min |
 | 3 | B13 | ~15 min |
 | 4 | Separate QA of 1–3 | ~1 h |
 | 5 | B14, after Puriya has used 1–3 | ~45 min |
 
-#### Decisions for Puriya
+#### Decisions (Puriya, 2026-12-31: both defaults)
 1. **How strict is "Safer choice"?** Default: 10%. At 5%, the median pick leaves 77 min before the last train
    that works on paper; at 10% it is that same train.
 2. **"Arrive by" outside the Eastern zone?** Default: not now. It needs local times first, and the feed has

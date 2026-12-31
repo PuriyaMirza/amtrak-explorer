@@ -87,11 +87,9 @@ h1 { margin: 0; font-family: var(--serif); font-size: clamp(44px, 6vw, 88px); fo
 .card-head { display: flex; flex-direction: column; gap: 6px; }
 .card-num { display: none; }
 .card-title { margin: 0; font-family: var(--serif); font-size: 24px; font-weight: 400; line-height: 1.28; color: var(--surface-1); }
-/* Card 01: title left, the day it describes right, a hairline under both */
-.card-head--row { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px;
+/* Card 01: title left, its day right (a date field, B11), a hairline under both */
+.card-head--row { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
   padding-bottom: 8px; border-bottom: 1px solid var(--sky-border); }
-.card-day { margin: 0; text-align: right; font-size: 11px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-.card-day[hidden] { display: none; }
 .card-desc { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
 .rule { height: 1px; background: var(--accent-2); border: none; margin: 18px 0; }
 
@@ -247,22 +245,64 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 .dest-link:hover { color: var(--surface-4); background: #d9b98a; border-color: #d9b98a; }
 .dest .answer-note { margin-top: 18px !important; font-style: italic; }
 
-/* Past delays (B10): in Route Search a sentence, two tiles and the list of every train */
+/* Past delays (B10): in Route Search a sentence and two tiles */
 .dest-delays { margin-top: 40px; }
 .dest-delays-line { margin: 8px 0 0; font-size: 15px; line-height: 1.5; }
 .dest-delays-line strong { font-family: var(--serif); font-size: 24px; font-weight: 400; line-height: 1; color: #d9b98a; font-variant-numeric: tabular-nums; }
 .dest-delays .stat-grid { margin-top: 14px; }
-.delay-list { margin-top: 14px; border-top: 1px solid var(--accent-2); border-bottom: 1px solid var(--accent-2); }
-.delay-list summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; font-size: 14px; list-style: none; }
-.delay-list summary::-webkit-details-marker { display: none; }
-.delay-list summary::after { content: '▾'; color: var(--muted); }
-.delay-list[open] summary::after { content: '▴'; }
-.delay-list summary:focus-visible { outline: 2px solid #d9b98a; outline-offset: 2px; }
-.delay-list table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
-.delay-list th, .delay-list td { padding: 8px 0 8px 10px; border-top: 1px solid var(--accent-2); font-weight: 300; text-align: right; vertical-align: baseline; white-space: nowrap; }
-.delay-list th:first-child, .delay-list td:first-child { padding-left: 0; text-align: left; }
-.delay-list th:nth-child(2) { width: 100%; text-align: left; white-space: normal; }
-.delay-list thead th { font-size: 11px; color: var(--muted); vertical-align: bottom; }
+
+/* "Which train?" (B11, train-choice.js): the day's trains; under each one, the more punctual ones nearby */
+.dest[aria-busy="true"] { opacity: 0.5; }
+.choices { margin-top: 40px; }
+.choice-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.choice-status { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.choices .link-button { margin-left: -4px; }
+.choice-list { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--accent-2); }
+.choice, .choice:last-child { padding: 14px 0; border-bottom: 1px solid var(--accent-2); }
+.choice:focus { outline: none; }
+.choice:focus-visible { outline: 2px solid #d9b98a; outline-offset: -2px; }
+.choice--goal { background: var(--accent-1); box-shadow: -10px 0 var(--accent-1), 10px 0 var(--accent-1); }
+.choice-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; }
+.choice-times { font-size: 17px; font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.choice-times .pill { vertical-align: middle; }
+.choice-name { font-size: 14px; }
+@media (max-width: 340px) { .choice-top { column-gap: 6px; } .choice-times { font-size: 16px; } }
+.choice-facts { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--sky-ink); }
+.choice-facts strong { font-weight: 400; color: #d9b98a; font-variant-numeric: tabular-nums; }
+.choice-picks { margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--surface-2); }
+.choice-pick {
+  display: block; width: 100%; min-height: 44px; padding: 5px 0; font: inherit; font-size: 14px; line-height: 1.45; text-align: left;
+  color: var(--surface-1); background: none; border: none; cursor: pointer;
+}
+.choice-pick:hover .choice-pick-name { color: #d9b98a; }
+.choice-pick-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.choice-pick-cost { display: block; font-size: 13px; color: var(--muted); }
+.choice-more { width: 100%; margin-top: 14px; }
+.choice-more[hidden] { display: none; }
+
+/* A date or time field drawn as a pill (picker-field.js). The browser's own input lies invisible
+   over the words, 44 px tall. */
+.picker {
+  position: relative; display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px;
+  border: 1px solid var(--sky-line); border-radius: 100px; font-size: 14px; white-space: nowrap;
+}
+.picker span::after { content: '▾'; margin-left: 8px; color: var(--muted); }
+.picker:hover { border-color: var(--surface-1); }
+.picker:focus-within { outline: 2px solid #d9b98a; outline-offset: 2px; }
+.picker input {
+  position: absolute; left: 0; top: -7px; width: 100%; height: calc(100% + 14px); margin: 0; padding: 0 14px;
+  -webkit-appearance: none; appearance: none; color-scheme: dark; opacity: 0; cursor: pointer;
+  font: inherit; font-size: 16px; color: var(--surface-1); background: none; border: none; outline: none;
+}
+/* a tap anywhere opens the picker, not only on the browser's small icon */
+.picker input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; opacity: 0; cursor: pointer; }
+/* With a mouse or trackpad the field shows itself while it has the focus: there it is typed in,
+   and Safari on a Mac has no picker for a time at all */
+@media (hover: hover) {
+  .picker:focus-within { min-width: 126px; }
+  .picker:focus-within span { visibility: hidden; }
+  .picker input:focus { opacity: 1; }
+}
 
 /* Station map (card 03, map.js). Light tiles inside a hairline box, as in the Figma. */
 .map { height: 380px; border: 1px solid var(--sky-border); overflow: hidden; }

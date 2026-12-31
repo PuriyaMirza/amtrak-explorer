@@ -74,11 +74,11 @@
   <div class="sheet-inner">
 
   <!-- Card 01 (redesign 2026-12-17, Figma 599:2287): no search box of its own; the bar on the
-       first screen opens a station here. The day it describes sits top right of the header. -->
+       first screen opens a station here. Top right of the header: the day, as a date field (B11). -->
   <section class="card" id="route-card">
     <div class="card-head card-head--row">
       <h2 class="card-title">Route Search</h2>
-      <p id="dest-day" class="card-day" hidden></p>
+      <div id="dest-day" hidden></div>
     </div>
     <p id="dest-empty" class="status dest-empty">Pick a station in the search bar at the top to see its trains from your station.</p>
     <div id="destination" class="dest" hidden aria-live="polite"></div>
@@ -351,21 +351,12 @@
       return sections.join('')
     }
 
-    // The destination block (PRD §7.1 B3; layout from the 2026-12-17 redesign, Figma 599:2287) for
-    // one /api/destination response. The day it describes goes in the card header (destinationDay).
-    // Pure string -> string, so test/destination-header.test.js can check it.
-    // Every database value goes through escapeHtml. Times are the feed's
-    // Eastern times and are labelled ET.
-    function destinationDay(d) {
-      return d?.ok && d.weekday && d.date ? `${d.weekday} ${d.date}` : ''
-    }
-    // Past delays (B10) of that day's trains into the station: all of them together,
-    // the two extremes, then every train in a closed list. The numbers are the
-    // server's (dayDelays in delays.js), the wording comes from delay-text.js.
-    // '' (no block at all) when the lookup failed.
+    // Past delays (B10) of that day's trains into the station: all of them together and
+    // the two extremes. The numbers are the server's (dayDelays in delays.js), the wording
+    // comes from delay-text.js. '' (no block at all) when the lookup failed.
     function delaysHtml(d) {
       if (!d.delays) return ''
-      const { overall, least, most, trains, note } = d.delays
+      const { trains, delays: { overall, least, most, note } } = d
       const block = (html) => `<div class="dest-delays"><p class="dest-eyebrow">Past delays</p>${html}</div>`
       if (!overall) return block(`<p class="dest-delays-line">${NO_DELAY_DATA} for ${trains.length === 1 ? 'this train' : 'these trains'}.</p>`)
 
@@ -375,32 +366,23 @@
         `<div class="stat"><span class="stat-value">${escapeHtml(delayFigures(t.delay).share)}</span><span class="stat-label">${label}</span>` +
         // &nbsp;: on a phone the line breaks before the time, not inside it
         `<span class="stat-label">Train ${escapeHtml(t.train)}, ${escapeHtml(`${t.depart} ET`).replaceAll(' ', '&nbsp;')}</span></div>`
-      const row = (t) => {
-        const figures = t.delay && delayFigures(t.delay)
-        return `<tr><td>${escapeHtml(t.depart)}</td>` +
-          `<th scope="row">${escapeHtml(t.train)} <span class="meta">${escapeHtml(t.route)}</span></th>` +
-          (figures
-            ? `<td>${escapeHtml(figures.share)}</td><td>${escapeHtml(figures.by ?? '–')}</td>`
-            : '<td colspan="2" class="meta">Not enough data</td>') + '</tr>'
-      }
       return block(
         `<p class="dest-delays-line"><strong>${escapeHtml(line.share)}</strong> ${escapeHtml(line.text)}.` +
         (known < trains.length ? ` <span class="meta">Data for ${known} of ${trains.length} trains.</span>` : '') + '</p>' +
         (least && most ? `<div class="stat-grid">${tile('Lowest share late', least)}${tile('Highest share late', most)}</div>` : '') +
-        (trains.length > 1
-          // aria-live off: #destination announces new results, not this table when it opens
-          ? `<details class="delay-list" aria-live="off" data-stop="${escapeHtml(d.to.stop_id)}"><summary>Train by train (${trains.length})</summary><table>` +
-            '<thead><tr><th scope="col">Leaves (ET)</th><th scope="col">Train</th><th scope="col">15+ min late</th><th scope="col">By about</th></tr></thead>' +
-            `<tbody>${trains.map(row).join('')}</tbody></table></details>`
-          : '') +
         `<p class="answer-note dest-note">${escapeHtml(note)}</p>`)
     }
+    // The destination block (PRD §7.1 B3; layout from the 2026-12-17 redesign, Figma 599:2287) for
+    // one /api/destination response. The day it describes is in the card's header, and the list
+    // "Which train?" (B11) is drawn into #which-train afterwards, both by train-choice.js.
+    // Pure string -> string, so test/destination-header.test.js can check it.
+    // Every database value goes through escapeHtml. Times are the feed's
+    // Eastern times and are labelled ET.
     function destinationHtml(d) {
       const holiday = '<p class="answer-note dest-note">Holiday schedules are not modeled; confirm on amtrak.com.</p>'
       if (!d.ok) {
         return `<p class="status">${escapeHtml(d.notes?.[0] ?? 'No data for that station.')}</p>`
       }
-      const day = `${escapeHtml(d.weekday)} ${escapeHtml(d.date)}`
       const place = (label, html) => `<div class="dest-place"><p class="dest-eyebrow">${label}</p>${html}</div>`
       const title =
         '<div class="dest-places">' +
@@ -411,9 +393,9 @@
           // stations with the same name can still be told apart.
           (d.to.state ? '' : `<p class="dest-id">${escapeHtml(d.to.stop_id)}</p>`)) +
         '</div>'
-      if (d.outsideFeed) return title + `<p class="status">No schedule data for ${day}.</p>`
+      if (d.outsideFeed) return title + '<p class="status">No schedule data for this day.</p>'
       if (!d.trainsPerDay) {
-        return title + `<p class="status">No direct train from ${escapeHtml(d.from.name)} on ${day}.</p>${holiday}`
+        return title + `<p class="status">No direct train from ${escapeHtml(d.from.name)} on this day.</p>${holiday}`
       }
       const stat = (value, label, attrs = '') =>
         `<div class="stat"${attrs}><span class="stat-value">${escapeHtml(value)}</span><span class="stat-label">${escapeHtml(label)}</span></div>`
@@ -437,7 +419,8 @@
         `<button type="button" class="dest-button" data-action="show-on-map" data-stop="${escapeHtml(d.to.stop_id)}">Show on map</button>` +
         '<a class="dest-link" href="https://www.amtrak.com/" target="_blank" rel="noopener noreferrer">Amtrak.com →</a>' +
         '</div>'
-      return title + tiles + delaysHtml(d) + routes + actions + holiday
+      // aria-live off: #destination announces new results, not every change in the list
+      return title + tiles + delaysHtml(d) + '<div id="which-train" class="choices" aria-live="off"></div>' + routes + actions + holiday
     }
 
     // Debounce: each keystroke resets the timer, so the query only fires
@@ -511,32 +494,74 @@
     heroInput.addEventListener('focus', () => { if (heroResults.innerHTML) showHero() })
 
     // ---- Destination header (B3) ----
-    // A station click asks /api/destination for that station, from the home
-    // station, today. Only stop_ids go in the URL; the server re-checks both.
+    // A station click asks /api/destination for that station, from the home station, on
+    // the day in the card's header (B11; today until the person picks another one). Only
+    // stop_ids and that date go in the URL; the server checks them again.
     const destination = document.getElementById('destination')
     const destEmpty = document.getElementById('dest-empty'), destDay = document.getElementById('dest-day')
     let destinationRequest = 0 // so a slow older response can't overwrite a newer one
+    let shown = null // the card's route, as stop_ids: { to, from }
 
-    async function showDestination(stopId) {
-      const mine = ++destinationRequest
+    // The date field and the list "Which train?" (B11), loaded like the finder: if that
+    // fails (null), the rest of the card still works, for today.
+    const trainChoice = import('./train-choice.js').catch((err) => { console.error('train-choice.js failed:', err); return null })
+    let dayField = null
+    let leaveAfter = null // the time picked in the list: 'HH:MM', '' = any time, null = none yet
+    trainChoice.then((choice) => {
+      dayField = choice?.mountDayField(destDay, {
+        onChange: () => {
+          destination.setAttribute('aria-busy', 'true') // the old day stays, dimmed, so the page doesn't jump
+          loadDestination()
+        },
+      })
+    })
+
+    function showDestination(stopId) {
+      shown = { to: stopId, from: homeStation.stop_id }
       destination.hidden = false
       destEmpty.hidden = true
       destDay.hidden = true
       destination.innerHTML = '<p class="status">Loading…</p>'
       destination.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      loadDestination()
+    }
+
+    async function loadDestination() {
+      const mine = ++destinationRequest
       try {
-        const params = new URLSearchParams({ to: stopId, from: homeStation.stop_id })
-        const res = await fetch(`/api/destination?${params}`)
+        const date = dayField?.picked()
+        const params = new URLSearchParams({ ...shown, ...(date && { date }) })
+        const [res, choice] = await Promise.all([fetch(`/api/destination?${params}`), trainChoice])
         const data = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(data.error || `Lookup failed (${res.status})`)
         if (mine === destinationRequest) {
           destination.innerHTML = destinationHtml(data)
-          destDay.textContent = destinationDay(data)   // textContent: plain text, never HTML
-          destDay.hidden = !destDay.textContent
+          if (choice) drawTrainChoice(choice, data)
         }
       } catch (err) {
         if (mine === destinationRequest) destination.innerHTML = `<p class="status error">Error: ${escapeHtml(err.message)}</p>`
       }
+      if (mine === destinationRequest) destination.removeAttribute('aria-busy')
+    }
+
+    function drawTrainChoice({ mountTrainList }, data) {
+      dayField.show(data.date, data.lastDay)
+      destDay.hidden = !data.ok
+      const root = document.getElementById('which-train') // not there on a day without trains
+      if (!root) return
+      mountTrainList(root, {
+        trains: data.trains,
+        date: data.date,
+        after: leaveAfter,
+        onAfter: (after) => { leaveAfter = after },
+        onPick: (train, pick) => logEvent('click', {
+          target_type: 'punctual_pick',
+          target_id: pick.train,
+          target_label: pick.route,
+          result_group: 'destination',
+          metadata: { from: data.from.stop_id, to: data.to.stop_id, date: data.date, train: train.train },
+        }),
+      })
     }
 
     destination.addEventListener('click', (event) => {
@@ -549,12 +574,6 @@
         startMap()
         mapReady.then((m) => m?.showStation(stopId))
         logEvent('click', { target_type: 'show_on_map', target_id: stopId, result_group: 'destination' })
-        return
-      }
-      // B10: opening (not closing) the list of every train's past delays
-      const list = event.target.closest('.delay-list > summary')?.parentElement
-      if (list && !list.open) {
-        logEvent('click', { target_type: 'delay_list', target_id: list.dataset.stop, result_group: 'destination' })
       }
     })
 

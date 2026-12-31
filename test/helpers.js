@@ -152,7 +152,7 @@ export function setUsualTimes(times) {
   Object.assign(USUAL_TIMES, times)
 }
 
-// A tiny fake document: just enough DOM for map.js, trip-cards.js and finder.js.
+// A tiny fake document: just enough DOM for map.js, trip-cards.js, finder.js and train-choice.js.
 export class FakeNode {
   constructor(tag) {
     Object.assign(this, { tag, children: [], className: '', listeners: {}, _text: null, open: false, dataset: {}, style: {}, attributes: {} })
@@ -166,6 +166,7 @@ export class FakeNode {
     return { toggle, add: (name) => toggle(name, true) }
   }
   scrollIntoView() {}
+  focus() { fakeDoc.activeElement = this }
   // innerHTML must never be used: make any use of it fail loudly.
   set innerHTML(_) { throw new Error('innerHTML used') }
   append(...nodes) { this.children.push(...nodes) }
