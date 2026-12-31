@@ -139,17 +139,16 @@ const lateShare = (t) => t.delay.latePassengers / t.delay.passengers
 // dayDelays(sql, trains, station): Route Search. `trains` are findDirectTrains
 // trains (one day, departure order), `station` the stop_id they all arrive at.
 //
-// Returns { note, trains, overall, least, most }:
-//   trains    every train, in the same order: { train, route, depart, delay }
-//   overall   the trains that have a record, added up (null = none has one)
-//   least / most   the trains with the lowest and highest share of late
-//             passengers; null with fewer than 3 records, or when both would
-//             read the same. A tie goes to the earlier departure.
+// Returns { delays, note, overall, least, most }:
+//   delays    one record (or null) per train, in the same order
+//   overall   the records added up (null = there are none)
+//   least / most   { train, depart, delay } of the trains with the lowest and
+//             highest share of late passengers; null with fewer than 3 records,
+//             or when both would read the same. A tie goes to the earlier departure.
 export async function dayDelays(sql, trains, station) {
   const { delays, note } = await trainDelays(sql, trains.map(({ train, arrive }) => ({ train, station, arrive })),
     { acela: trains.some((t) => t.route === 'Acela') })
-  const list = trains.map((t, i) => ({ train: t.train, route: t.route, depart: t.depart, delay: delays[i] }))
-  const known = list.filter((t) => t.delay)
+  const known = trains.map(({ train, depart }, i) => ({ train, depart, delay: delays[i] })).filter((t) => t.delay)
 
   let least = null
   let most = null
@@ -158,7 +157,7 @@ export async function dayDelays(sql, trains, station) {
     most = known.reduce((a, b) => (lateShare(b) > lateShare(a) ? b : a))
     if (delayFigures(least.delay).share === delayFigures(most.delay).share) least = most = null
   }
-  return { note, trains: list, overall: addUp(known.map((t) => t.delay)), least, most }
+  return { delays, note, overall: addUp(known.map((t) => t.delay)), least, most }
 }
 
 // A Set, because two coupled trains share one record: it counts once.

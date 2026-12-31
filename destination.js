@@ -48,14 +48,18 @@ export function formatMinutes(minutes) {
 //   date        'YYYY-MM-DD'; absent means today (New York)
 //   today       override of "today", for tests
 //   extras      false = only the train numbers (the map's pin preview): the place,
-//               distance and delays below are not looked up
+//               distance, delays and trains below are left out
 //
 // Returns
 //   { from, to, date, weekday, trainsPerDay, fastest, median, earliest, latest,
-//     routes, medianPartial, outsideFeed, ok, notes, distance, delays }
+//     routes, medianPartial, outsideFeed, lastDay, ok, notes, distance, delays, trains }
 // distance (B9) = legMiles: { miles, stops, train } (an estimate), or null
-// delays (B10) = dayDelays: how late that day's trains have run into `to`, or
-// null without trains or when the lookup failed
+// delays (B10) = dayDelays: how late that day's trains have run into `to`
+// ({ note, overall, least, most }), or null without trains or when the lookup failed
+// trains (B11) = every train of the day, in departure order: { train, route, depart,
+// arrive, arriveDayOffset, durationMinutes, delay }. `delay` is its record, null
+// without enough data, and missing when the lookup failed
+// lastDay = the last day the timetable covers
 // where fastest/earliest/latest are trains as findDirectTrains returns them,
 // median is { minutes, duration }, and routes are route names, most trains first.
 // A matched `to` also carries `state` ('PA') and `regions` (['Mid-Atlantic',
@@ -86,7 +90,7 @@ export async function destinationSummary(sql, { from, to, date, today, extras = 
     return fallback
   })
   const noPlace = { state: null, regions: [] }
-  const [place, distance, delays] = await Promise.all([
+  const [place, distance, past] = await Promise.all([
     extras && found ? optional('regionOf', regionOf(sql, r.to.stop_id), noPlace) : noPlace,
     extras && matched ? optional('legMiles', legMiles(sql, { from: r.from.stop_id, to: r.to.stop_id }), null) : null,
     extras && matched && r.trains.length > 0 ? optional('dayDelays', dayDelays(sql, r.trains, r.to.stop_id), null) : null,
@@ -105,9 +109,19 @@ export async function destinationSummary(sql, { from, to, date, today, extras = 
     routes,
     medianPartial: r.summary.count > r.trains.length,
     outsideFeed: r.outsideFeed,
+    lastDay: r.calendarWindow?.end ?? null,
     ok: matched,
     notes: r.notes,
     distance,
-    delays,
+    delays: past && { note: past.note, overall: past.overall, least: past.least, most: past.most },
+    trains: extras ? r.trains.map((t, i) => ({
+      train: t.train,
+      route: t.route,
+      depart: t.depart,
+      arrive: t.arrive,
+      arriveDayOffset: t.arriveDayOffset,
+      durationMinutes: t.durationMinutes,
+      ...(past && { delay: past.delays[i] }),
+    })) : null,
   }
 }

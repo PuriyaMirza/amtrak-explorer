@@ -87,6 +87,10 @@ const toYmdInt = (d) => Number(toIso(d).replaceAll('-', ''))
 const fromYmdInt = (n) => `${String(n).slice(0, 4)}-${String(n).slice(4, 6)}-${String(n).slice(6, 8)}`
 export const addDays = (d, n) => new Date(d.getTime() + n * SECONDS_PER_DAY * 1000)
 
+// '2027-01-08' -> "Fri, Jan 8", for the page
+export const shortDate = (iso) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(parseIsoDate(iso))
+
 // "Today" as a calendar date in New York, because the feed is Eastern and
 // "next Thursday" should not flip at midnight UTC. `now` is injectable so
 // tests (and the system prompt) don't depend on the real clock.

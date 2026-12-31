@@ -1,5 +1,6 @@
-// Checks the past delays (PRD §7.1 B10) against the database. Run it after loading a new
-// FRA quarter or timetable, or after changing delays.js or usual-times.js. Read-only.
+// Checks the past delays (PRD §7.1 B10) against the database, and grades the suggestions made
+// from them (§7.2 B11). Run it after loading a new FRA quarter or timetable, or after changing
+// delays.js, usual-times.js or the rule in train-choice.js. Read-only.
 //
 //   node scripts/check-delays.js     (DATABASE_URL from .env.local, like `npm run eval`)
 //
@@ -12,11 +13,16 @@
 //      one train in ten, means usual-times.js is wrong about them.
 //   4. says when usual-times.js comes from outside the four quarters in use: a train that
 //      has moved since would get the figures of its old departure.
+//   5. grades "Which train?": makes its suggestions without the newest quarter, then counts
+//      how many were right in it (that quarter, a smaller share of the suggested train's
+//      passengers was late). Under 80% on weekdays: stop and look, the rule may not hold.
 //
-// Exit code 1 when 1, 3 or 4 is wrong, 2 without a database.
+// Exit code 1 when 1, 3, 4 or 5 is wrong, 2 without a database.
 import { neon } from '@neondatabase/serverless'
 import { trainDelays, BAD_ROWS, COUPLED_WITH, MIN_QUARTERS, MIN_PASSENGERS } from '../delays.js'
 import { USUAL_TIMES, USUAL_PERIOD } from '../usual-times.js'
+import { legsToTrains, todayInNewYork, parseIsoDate, addDays, toIso } from '../schedule.js'
+import { morePunctual } from '../train-choice.js'
 
 try {
   process.loadEnvFile(new URL('../.env.local', import.meta.url))
@@ -45,11 +51,12 @@ const clock = (minutes) => {
 
 // A train's record at a station, added up here and not by delays.js:
 // [passengers, late passengers, their minutes], or null without enough data
-function record(train, station) {
+function record(train, station, among = quarters, minQuarters = MIN_QUARTERS) {
   for (const number of [train, ...(COUPLED_WITH[train] ?? [])]) {
-    const good = (rowsOf.get(`${number}|${station}`) ?? []).filter((r) => !BAD_ROWS.has(`${number}|${station}|${r.quarter}`))
+    const good = (rowsOf.get(`${number}|${station}`) ?? [])
+      .filter((r) => among.includes(r.quarter) && !BAD_ROWS.has(`${number}|${station}|${r.quarter}`))
     const sum = (value) => good.reduce((total, r) => total + value(r), 0)
-    if (good.length >= MIN_QUARTERS && sum((r) => r.passengers) >= MIN_PASSENGERS) {
+    if (good.length >= minQuarters && sum((r) => r.passengers) >= MIN_PASSENGERS) {
       return [sum((r) => r.passengers), sum((r) => r.late_passengers), sum((r) => r.late_passengers * (r.avg ?? 0))]
     }
   }
@@ -92,16 +99,25 @@ for (const r of rows) {
 }
 console.log(`2. ${odd} new rows that can't be right (${BAD_ROWS.size} known, left out)`)
 
-// 3. The coming week's timetable, every train at every station
-const [first, last] = [0, 6].map((days) => Number(new Date(Date.now() + days * 86400000).toISOString().slice(0, 10).replaceAll('-', '')))
-const running = await sql`
-  select distinct t.trip_short_name::text as train, r.route_long_name as route, s.stop_id as station,
-    split_part(s.arrival_time, ':', 1)::int * 60 + split_part(s.arrival_time, ':', 2)::int as minutes
+// The coming week's timetable, every train at every station. From three days back, because
+// a train can be that long on its way.
+const today = parseIsoDate(todayInNewYork())
+const ymd = (days) => Number(toIso(addDays(today, days)).replaceAll('-', ''))
+const stops = await sql`
+  select t.trip_id::text as trip, t.trip_short_name::text as train, r.route_long_name as route, s.stop_id as station,
+    extract(epoch from s.departure_time::interval)::int as dep_secs, extract(epoch from s.arrival_time::interval)::int as arr_secs,
+    coalesce(s.pickup_type, 0) <> 1 as can_board, coalesce(s.drop_off_type, 0) <> 1 as can_alight,
+    c.sunday::int, c.monday::int, c.tuesday::int, c.wednesday::int, c.thursday::int, c.friday::int, c.saturday::int,
+    c.start_date::int, c.end_date::int
   from trips t
   join routes r on r.route_id = t.route_id
   join calendar c on c.service_id = t.service_id
   join stop_times s on s.trip_id = t.trip_id
-  where r.route_type = 2 and c.start_date::int <= ${last} and c.end_date::int >= ${first}`
+  where r.route_type = 2 and c.start_date::int <= ${ymd(6)} and c.end_date::int >= ${ymd(-3)}
+  order by t.trip_id, s.stop_sequence`
+
+// 3. Which of these trains arrive at another time than usual?
+const running = stops.filter((s) => s.end_date >= ymd(0)).map((s) => ({ ...s, minutes: Math.floor(s.arr_secs / 60) }))
 const { delays: thisWeek } = await trainDelays(sql, running.map(({ train, station, minutes }) => ({ train, station, arrive: clock(minutes) })))
 const have = new Set()
 const hidden = new Map()
@@ -133,4 +149,40 @@ const inside = quarters[0] <= USUAL_PERIOD.from && USUAL_PERIOD.to <= end
 console.log(`4. usual-times.js: ${USUAL_PERIOD.from} to ${USUAL_PERIOD.to}, ` +
   (inside ? 'inside these quarters' : `NOT inside ${quarters[0]} to ${end}: run scripts/build-usual-times.js`))
 
-process.exitCode = wrong > 0 || have.size === 0 || tooMany || !inside ? 1 : 0
+// 5. Every route on the coming Wednesday, Saturday and Sunday. A route: from one station to another.
+const legsOf = new Map()
+for (let i = 0; i < stops.length; i++) {
+  for (let j = i + 1; stops[j]?.trip === stops[i].trip; j++) {
+    const key = `${stops[i].station}|${stops[j].station}`
+    if (!legsOf.has(key)) legsOf.set(key, [])
+    legsOf.get(key).push({ ...stops[i], arr_secs: stops[j].arr_secs, can_alight: stops[j].can_alight })
+  }
+}
+const keptItsTime = new Set(running.filter((_, i) => thisWeek[i]).map((s) => `${s.train}|${s.station}|${clock(s.minutes)}`))
+const [newest, older] = [quarters.at(-1), quarters.slice(0, -1)]
+const share = ([passengers, late]) => late / passengers
+const grades = [['weekdays', 3], ['Saturdays', 6], ['Sundays', 0]].map(([days, weekday]) => {
+  const date = addDays(today, (weekday - today.getUTCDay() + 7) % 7)
+  const judged = new Map() // each pair of trains into a station counts once, wherever you get on
+  for (const [key, legs] of legsOf) {
+    const to = key.split('|')[1]
+    const trains = legsToTrains(legs, { requested: date }).trains.map((t) => {
+      const [passengers, latePassengers, lateMinutes] = (keptItsTime.has(`${t.train}|${to}|${t.arrive}`) && record(t.train, to, older)) || []
+      return { ...t, delay: passengers ? { passengers, latePassengers, lateMinutes } : null }
+    })
+    for (const train of trains) {
+      for (const pick of morePunctual(train, trains)) {
+        const [mine, other] = [train, pick].map((t) => record(t.train, to, [newest], 1))
+        if (mine && other) judged.set(`${train.train}|${pick.train}|${to}`, share(other) < share(mine))
+      }
+    }
+  }
+  const right = [...judged.values()].filter(Boolean).length
+  return { days, count: judged.size, percent: Math.round((100 * right) / judged.size) }
+})
+const holds = grades[0].percent >= 80
+console.log(grades[0].count === 0 ? '5. NO SUGGESTIONS to grade on weekdays'
+  : `5. "Which train?": suggestions made without the quarter starting ${newest} that were right in it: ` +
+    grades.map((g) => `${g.days} ${g.percent}% of ${g.count}`).join(', ') + (holds ? '' : '. TOO FEW on weekdays (80%): the rule needs a look'))
+
+process.exitCode = wrong > 0 || have.size === 0 || tooMany || !inside || !holds ? 1 : 0

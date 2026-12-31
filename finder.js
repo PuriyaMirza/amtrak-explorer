@@ -15,7 +15,7 @@
 // weeks, Sunday to Saturday, with the days before today shown but not pickable.) No "N timetables"
 // count: in this feed every day has its own set of service ids, so it would
 // always read ~14 and mean nothing.
-import { todayInNewYork, parseIsoDate, addDays, toIso } from './schedule.js'
+import { todayInNewYork, parseIsoDate, addDays, toIso, shortDate } from './schedule.js'
 import { holidayMap } from './holidays.js'
 import { chipGroup } from './chips.js'
 import { tripCardModel, renderTripCard, longestStay, featuredOrder, CARDS_PER_PAGE } from './trip-cards.js'
@@ -28,8 +28,6 @@ const WEEKDAY_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const fmt = (iso, options) =>
   new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }).format(parseIsoDate(iso))
 
-// "Fri, Dec 18"
-export const shortDate = (iso) => fmt(iso, { weekday: 'short', month: 'short', day: 'numeric' })
 // "Friday, December 18"
 export const longDate = (iso) => fmt(iso, { weekday: 'long', month: 'long', day: 'numeric' })
 

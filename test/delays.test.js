@@ -150,19 +150,16 @@ test('trainDelays: the period and the note say what the figures cover, and only 
 
 const day = (...trains) => trains.map(([train, depart, route = 'Northeast Regional']) => ({ train, depart, arrive: ARRIVE[train] ?? '10:00 AM', route, duration: '4h 00m' }))
 
-test('dayDelays: every train in order, the day added up, the two extremes', async () => {
+test('dayDelays: one record per train in order, the day added up, the two extremes', async () => {
   const trains = day(['2150', '7:57 AM', 'Acela'], ['172', '11:00 AM'], ['86', '12:37 PM'], ['2158', '4:04 PM', 'Acela'], ['176', '7:12 PM'])
   const sql = fakeSql({ delays: BOS })
   const d = await dayDelays(sql, trains, 'BOS')
   assert.equal(delayQueries(sql).length, 1)
-  assert.deepEqual(d.trains.map((t) => [t.train, t.depart, t.route, t.delay && delayFigures(t.delay).share]), [
-    ['2150', '7:57 AM', 'Acela', '44%'], ['172', '11:00 AM', 'Northeast Regional', '35%'],
-    ['86', '12:37 PM', 'Northeast Regional', '63%'], ['2158', '4:04 PM', 'Acela', null], ['176', '7:12 PM', 'Northeast Regional', '10%'],
-  ])
+  assert.deepEqual(shares(d), ['44%', '35%', '63%', null, '10%'])
   assert.equal(d.overall.passengers, 20131 + 57779 + 49970 + 26530)
   assert.equal(d.overall.latePassengers, 8958 + 20141 + 31694 + 2605)
   assert.deepEqual(delayFigures(d.overall), { share: '41%', by: '44 min' })
-  assert.deepEqual([d.least.train, d.most.train], ['176', '86'])
+  assert.deepEqual([d.least.train, d.least.depart, d.most.train, d.most.depart], ['176', '7:12 PM', '86', '12:37 PM'])
   assert.match(d.note, /^Past delays: .*Acela from Oct 2025/)
 })
 
@@ -190,11 +187,11 @@ test('dayDelays: two trains that share one record count it once', async () => {
   setUsualTimes({ 49: { CHI: 600 }, 449: { CHI: 600 } })
   const d = await dayDelays(fakeSql({ delays: { '49|CHI': quarterRows(1000, 300, 30) } }), day(['49', '3:40 PM'], ['449', '12:50 PM']), 'CHI')
   assert.deepEqual(d.overall, { passengers: 1000, latePassengers: 300, lateMinutes: 9000 })
-  assert.ok(d.trains.every((t) => t.delay.passengers === 1000))
+  assert.deepEqual(d.delays.map((r) => r.passengers), [1000, 1000])
   setUsualTimes(TIMES)
 })
 
 test('dayDelays: no train has a record', async () => {
   const d = await dayDelays(fakeSql(), day(['2158', '4:04 PM', 'Acela']), 'BOS')
-  assert.deepEqual(d, { note: null, trains: [{ train: '2158', route: 'Acela', depart: '4:04 PM', delay: null }], overall: null, least: null, most: null })
+  assert.deepEqual(d, { note: null, delays: [null], overall: null, least: null, most: null })
 })

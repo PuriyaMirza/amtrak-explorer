@@ -2,8 +2,9 @@
 // (B10) with a fake document. The rest of the DOM half is checked in a browser.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextFriday, backDate, stripDays, stripWeeks, dayLabel, shortDate, finderParams,
+import { nextFriday, backDate, stripDays, stripWeeks, dayLabel, finderParams,
   summaryText, nightsLabel, STRIP_DAYS, mountFinder } from '../finder.js'
+import { shortDate } from '../schedule.js'
 import { FakeNode, byClass, settle } from './helpers.js'
 
 test('nextFriday: today counts, otherwise the coming Friday', () => {

@@ -423,7 +423,7 @@ data in the app", trip cards included. No AI in the path; the prompt stays v6.
   below say where the numbers come from.
 - **Route Search:** that day's trains added up in one sentence ("Data for 12 of 17 trains."), tiles for the
   lowest and highest share late (3+ records), "Train by train (17)" closed list (`click`, `target_type`
-  `delay_list`), the source note.
+  `delay_list`), the source note. The list was replaced by "Which train?" the same day (§7.2 B11).
 - **"Not enough delay data"** below 2 quarters or 100 passengers at the station, and for a train that now
   arrives an hour or more from its usual time. A number outlives its time: Acela 2265 left Boston at 9:25 AM
   until June 2026 and at 11:10 since, and its record is about the 9:25. The usual times come from Amtrak's
@@ -476,3 +476,187 @@ on the preview). v2 additions are in B8 and B9.
    (Recommendation: ship it with that label; the 6–7% gap is stated in the tooltip.)
 3. **State boundary file (B8).** Which public-domain source (US Census cartographic boundaries is
    the default)? Fetched once by the script, never at runtime.
+
+### 7.2 Which train should I take? (B11–B14)
+
+**Status:** B11 is built (2026-12-31, PR 64). B12–B14 are specs. Puriya took both defaults at the end. The
+request: a feature "that helps frequent Amtrak travelers make decisions about which train to take".
+
+**Problem.** B10 shows how late each train has run, but the reader has to compare the trains. Trains close to
+each other can differ a lot: from New York to Boston, 37% of passengers on the 5:38 PM arrived 15+ min late,
+against 14% on the 5:07 PM.
+
+| | The traveler's question | What the app shows |
+|---|---|---|
+| **B11** | Is there a more punctual train close to mine? | The day's trains. Each one names a clearly more punctual train nearby, and what it costs in time |
+| **B12** | I have to be there by noon. Which train? | For each train due before noon, how many passengers could have missed noon. The latest low-risk train is marked |
+| **B13** | Does the Acela really save time? | One line per Acela: minutes saved on paper, and with delays |
+| **B14** | How do my regular trains do? | Saved trains, their last four quarters, and any more punctual train nearby |
+
+All four use data already in Neon. No AI in the path; the prompt stays v6.
+
+#### What the data says (tested 2026-12-31)
+
+Every direct route (here: from one station to another) on one weekday, Saturday and Sunday of June 2026,
+against the four FRA quarters. B11's test is in the repo (step 5 of `scripts/check-delays.js`). The examples below are from the
+live timetable for Fri, Jan 8, 2027.
+
+| Question | Result | Rule that follows |
+|---|---|---|
+| Does the past predict the next quarter? | Mostly. Suggestions made without one quarter were right in that quarter in 88% of weekday, 85% of Saturday and 82% of Sunday cases. Counting each pair of trains once: 81%, 82%, 73% | 10+ points less late, within 60 min. Say "in the past year", never "will" |
+| How often is there a suggestion? | Between seven big Northeast stations: for 26% of trains, and 56% of those late for 30%+ of passengers. Whole network (routes with 5+ trains, weekdays): 9% and 28% | Show it in the list, only where there is one |
+| Is a train safe if arrival + its average delay is before the deadline? | No. For 21% of the trains this picks, more than 10% of passengers could have missed the deadline | Use the ceiling in B12 |
+| Does a 10% ceiling work? | Yes. It finds a train in 93% of 24,409 route-and-deadline cases. In a quarter it hadn't seen, 87–92% of its picks stayed under 10%, and 98–100% under 20% | "Safer choice" = 10% or less |
+| Do delays cancel the Acela's advantage? | Rarely. The median is 29 min saved on paper and 28 with delays; only 4 of 21 departures change by 10+ min | One line, not a card |
+| Does a change between two quarters mean something? | Often not. Chance alone can move a weekday train by about 15 points, a weekend-only train by about 33 (an estimate) | Show the quarters; never say "getting worse" |
+
+#### Shared by all four
+
+- **Place:** Route Search. The new list "Which train?" replaces B10's "Train by train" table. The rest of
+  the Past delays block stays.
+- **Day:** the date at the top right of the card is a date field, from today to the end of the feed.
+- **Data:** `/api/destination` returns the day's trains as a list of their own (times, duration, delay
+  record), so they still show when the delay lookup fails. No new query. The longest list (New York →
+  Philadelphia) is 12 KB, 3 KB compressed.
+- **Logic:** `train-choice.js`, pure functions that run in the browser. Changing the time needs no request.
+- **"With delays"** = timetable time + the minutes lost to delays of 15+ min, averaged over all passengers.
+  B10 ruled out an average over everyone; this is the one exception. A note says that shorter delays
+  aren't in the data, so the real figure is a little higher.
+- **Words:** "late" means 15+ min, as a share of passengers, all days of the week together. Say "more
+  punctual", not "better".
+- **The rules of §7.1 apply:** validated input, holiday caveat, theme tokens, tests without a network.
+- **Prompt injection:** nothing here reaches the model. Saved trains (B14) are text the visitor can edit, so
+  they are shape-checked and only shown through `textContent`. If the ask box uses any of this later, only
+  station ids found in our table and our own numbers may go into the prompt.
+- **Logging:** `click` rows with `target_type` `punctual_pick`, `arrive_by`, `train_save` or `train_remove`;
+  route, train and deadline in `metadata`.
+
+#### B11: The day's trains, and a more punctual one nearby
+
+```
+Route Search                                 [ Fri, Jan 8 ]
+Which train?     [ Leave after 11:00 AM ]     [ Arrive by ]
+
+11:06 AM → 2:02 PM   Acela 2155                           ☆
+2h 56m, 3h 23m with delays · 55% late
+  More punctual:
+  10:35 AM Regional · 23% late · leaves 31 min earlier, 19 min longer with delays
+  11:16 AM Regional · 12% late · leaves 10 min later, 11 min longer with delays
+```
+
+- **A train is suggested when** it leaves within 60 min of yours (before or after), its share late is at
+  least 10 points lower, and with delays its trip is at most 30 min longer. The last rule keeps out trains
+  like the overnight 66, which is punctual but takes 7 hours to New York.
+- **At most two:** the nearest one before and the nearest one after (or at the same minute).
+- **No figure:** "Not enough delay data". Such a train gets no suggestion and is never suggested.
+- **List:** starts now (today) or with the first train (other days); six trains, then "Show more". "Show
+  earlier" adds the six before. The picked day and time stay for the next station.
+- **Graded every quarter:** when a new FRA file is loaded, `scripts/check-delays.js` also reports how many
+  suggestions from the older quarters were right in the new one. Under 80% on weekdays = stop and look.
+
+Added while building:
+- **Under 20 late passengers, no minutes are added,** as in B10: they can all come from one bad day.
+- **Today, a train that is due to have left is never suggested.** In the list it reads "Earlier today".
+- **A tapped suggestion** goes to that train in the list and marks it.
+
+Checked:
+- New York → Boston: the 5:38 PM suggests the 5:07 PM (14% late, 31 min earlier, 9 min shorter with delays).
+- Every route on a Wednesday, a Saturday and a Sunday, and the Wednesday also as "today, 1:40 PM": 75,518
+  lists, 169,769 rows and 6,270 suggestions, word for word the same as in a second calculation outside the
+  app (June 2026 copy of the timetable, dates in January 2027).
+- In Chromium from 320 to 1280 px, with the keyboard, with the delay lookup failing, and what a screen reader
+  gets. Not on a real iPhone, in Safari, or with a real screen reader.
+- The first grade, newest quarter: right in 93% of weekday, 90% of Saturday, 87% of Sunday suggestions.
+
+#### B12: Arrive by
+
+```
+Which train?     [ Leave after ]     [ Arrive by 12:00 PM ]
+
+9:00 AM → 11:59 AM   Acela 2151      Tight: 1 min to spare
+8:23 AM → 11:41 AM   Regional 141    up to 14% would have missed it
+8:20 AM → 11:22 AM   Acela 2109      Not enough delay data
+7:35 AM → 10:30 AM   Acela 2107      up to 5% would have missed it   (Safer choice)
+```
+
+- **List:** the trains due before the deadline that day that haven't left yet, latest departure first. The
+  "More punctual" lines are hidden here.
+- **Under 15 min to spare:** "Tight", with no percentage. The data doesn't record delays under 15 min.
+- **Otherwise "up to X%",** the most passengers that can have been later than the time to spare:
+  `X = share late × (average delay − 15) ÷ (time to spare − 15)`, or the full share late when the time to
+  spare is shorter than the average delay. It is a ceiling, because every late passenger was 15+ min late
+  (the FRA's definition, 49 CFR 273.5): only so many can have been 90 min late before the average would have
+  to be higher. Below 1% it reads "under 1%", never 0%.
+- **"Safer choice"** marks the latest departure with X of 10% or less. If there is none, the list says so.
+- **Eastern-time destinations only, for now.** The site shows Eastern times everywhere, so a deadline in
+  Chicago or San Diego time would be 1 to 3 hours off. This leaves out 44% of the routes with 5+ trains a
+  day, mostly in California (decision 2).
+- **Said on the page:** cancelled trains aren't covered. The FRA only counts passengers who got off a train.
+- Trains that left the evening before aren't offered.
+
+Done when:
+- The example above matches.
+- New York → Washington by 9:00 AM: the 4:50 AM shows "up to 11%", and the list says that no train is a
+  safer choice.
+- Chicago → Milwaukee has no "Arrive by".
+
+#### B13: Acela or Regional
+
+- **One line on an Acela row,** against the Regional that leaves closest to it, within 60 min: "34 min faster
+  than the 11:16 AM Regional on paper, 11 with delays."
+- **If the Regional wins, say so:** Philadelphia → Washington, 10:10 AM Acela against the 9:50 AM Regional: 2
+  min faster on paper, 4 min slower with delays.
+- **No verdict on the price.** Fares aren't in the app; the card's Amtrak.com link stays the place for them.
+- **Limit:** only 22 of the 50 Acela departures between New York and Washington or Boston have a figure. The
+  others have moved or are new since June 2026. That needs newer FRA quarters and a rebuilt `usual-times.js`.
+
+Done when: both examples match, and Boston → New York, 3:10 PM Acela against the 3:15 PM reads 25 min on
+paper, 37 with delays.
+
+#### B14: My trains
+
+```
+My trains
+5:38 PM → 10:06 PM   Regional 94   New York → Boston   next: Fri, Jan 8   ✕
+4h 28m, 4h 45m with delays · 37% late
+Jul–Sep 40% · Oct–Dec 27% · Jan–Mar 37% · Apr–Jun 40%
+  More punctual: 5:07 PM Regional · 14% late · leaves 31 min earlier, 9 min shorter with delays
+```
+
+- **Save** with the star in the list. Kept in this browser only, like "Your station": route, train number and
+  weekday; up to 10. No account, so a phone and a laptop don't share them.
+- **Card:** first on the page, hidden while empty. It asks `/api/destination` for the next such weekday, once
+  per route and day. The weekday only selects the timetable; the figures still cover all days together.
+- **A quarter with too little data says "no data",** not 0%. Acelas have three quarters until the next file.
+- **Never another train by accident.** The API falls back to New York Penn for an unknown station, so the card
+  checks that the answer is for the saved route. A train that doesn't run that day says so.
+- **Weak point:** it only changes when a new FRA file is loaded by hand, about four times a year.
+
+Done when: a saved train survives a reload; damaged storage and an unknown station show no wrong train; the
+example above matches.
+
+#### How we know it works
+- **The rule:** the quarterly grade in B11 (weekdays: 88% over four quarters, 93% in the newest one).
+- **Use,** once there is real traffic: how often a suggestion or a safer choice is tapped, and whether people
+  with a saved train come back within 14 days more often than others.
+
+#### Not in this phase
+Delays per weekday ("the Friday 8 AM train": we would have to record arrivals ourselves), connections, fares,
+live delays, reminders, and answers in the ask box (new tool, prompt v7, eval run).
+
+#### Order and size (guesses; B10's first build took 1 hour, its QA and fixes 2)
+
+| Step | PR | Claude's time |
+|---|---|---|
+| 1 | B11, with the date field and the quarterly grade | done |
+| 2 | B12 | ~30 min |
+| 3 | B13 | ~15 min |
+| 4 | Separate QA of 1–3 | ~1 h |
+| 5 | B14, after Puriya has used 1–3 | ~45 min |
+
+#### Decisions (Puriya, 2026-12-31: both defaults)
+1. **How strict is "Safer choice"?** Default: 10%. At 5%, the median pick leaves 77 min before the last train
+   that works on paper; at 10% it is that same train.
+2. **"Arrive by" outside the Eastern zone?** Default: not now. It needs local times first, and the feed has
+   two errors there: seven Arizona stops are an hour late in winter, and five trains that start after 9 PM
+   Pacific or 11 PM Central (2, 343, 422, 551, 595) are listed a day early. A step of its own (~1.5 h).
