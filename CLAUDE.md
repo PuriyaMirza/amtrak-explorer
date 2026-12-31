@@ -328,6 +328,7 @@ Neon project `amtrak-explorer`. Connection string lives in Vercel as
 | `events` | growing | usage log |
 | `station_regions` | 535 | B8: `stop_id` (PK, FK stops), `state`, `region`; every train station |
 | `feed_info` | 1 | B9: `loaded_on` (2026-10-11 = copied into Neon), `source`, `note`; `sql/003_feed_info.sql` |
+| `fra_station_performance` | 25,733 | FRA quarterly lateness per train + station, July 2025 to June 2026 (`sql/004`). Loaded 2026-12-31 from files downloaded by hand (the FRA site blocks automated downloads). No weekdays; `avg_minutes_late` is late passengers only; never mix `late_after_minutes` 10 and 15. Not used by the app yet |
 
 ### `events` columns (15)
 ```

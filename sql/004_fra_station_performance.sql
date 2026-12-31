@@ -1,5 +1,6 @@
 -- fra_station_performance: how often passengers arrive late, per train, station
--- and quarter. DRAFT for review: NOT applied to Neon yet.
+-- and quarter. Applied to Neon 2026-12-31 with four quarters, FY2025 Q4 to
+-- FY2026 Q3 (July 2025 to June 2026), 25,733 rows. Nothing in the app reads it yet.
 --
 -- Source: the FRA (Federal Railroad Administration) quarterly "Station
 -- Performance Metric" spreadsheets, downloaded by hand (the FRA site refuses
