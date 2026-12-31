@@ -246,6 +246,23 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 .dest-link:hover { color: var(--surface-4); background: #d9b98a; border-color: #d9b98a; }
 .dest .answer-note { margin-top: 18px !important; font-style: italic; }
 
+/* Past delays (B10): in Route Search a sentence, two tiles and the list of every train */
+.dest-delays { margin-top: 40px; }
+.dest-delays-line { margin: 8px 0 0; font-size: 15px; line-height: 1.5; }
+.dest-delays-line strong { font-family: var(--serif); font-size: 24px; font-weight: 400; line-height: 1; color: #d9b98a; font-variant-numeric: tabular-nums; }
+.dest-delays .stat-grid { margin-top: 14px; }
+.delay-list { margin-top: 14px; border-top: 1px solid var(--accent-2); border-bottom: 1px solid var(--accent-2); }
+.delay-list summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; font-size: 14px; list-style: none; }
+.delay-list summary::-webkit-details-marker { display: none; }
+.delay-list summary::after { content: '▾'; color: var(--muted); }
+.delay-list[open] summary::after { content: '▴'; }
+.delay-list summary:focus-visible { outline: 2px solid #d9b98a; outline-offset: 2px; }
+.delay-list table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.delay-list th, .delay-list td { padding: 8px 0 8px 10px; border-top: 1px solid var(--accent-2); font-weight: 300; text-align: right; vertical-align: baseline; white-space: nowrap; }
+.delay-list th:first-child, .delay-list td:first-child { padding-left: 0; text-align: left; }
+.delay-list th:nth-child(2) { width: 100%; text-align: left; white-space: normal; }
+.delay-list thead th { font-size: 11px; color: var(--muted); vertical-align: bottom; }
+
 /* Station map (card 03, map.js). Light tiles inside a hairline box, as in the Figma. */
 .map { height: 380px; border: 1px solid var(--sky-border); overflow: hidden; }
 .map .maplibregl-popup-content {
@@ -358,6 +375,8 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 .trip-time .pill { vertical-align: middle; }
 .trip-line { flex: 1; height: 1px; background: var(--sky-border); }
 .trip-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.trip-delay { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--sky-ink); } /* past delays (B10) */
+.trip-delay strong { font-weight: 400; color: #d9b98a; font-variant-numeric: tabular-nums; }
 .trip-stay { display: flex; justify-content: space-between; font-size: 13px; margin-top: 16px; }
 .trip-bar { height: 4px; border: 1px solid var(--sky-line); background: transparent; margin-top: 6px; overflow: hidden; }
 .trip-bar-fill { height: 100%; background: var(--surface-2); }
@@ -380,6 +399,7 @@ code { background: var(--surface-3); padding: 1px 5px; font-size: 13px; }
 .trip-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 10px; background: var(--surface-3); }
 .trip-pair--best { background: var(--accent-1); }
 .trip-pair-legs { display: grid; flex: 1 1 220px; }
+.trip-pair-delays { font-size: 12px; color: var(--muted); }
 .finder-notes { margin: 14px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
 
 /* ---- Leg timeline (trip cards, B2) ---- */

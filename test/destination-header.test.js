@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { delayFigures, delayLine, NO_DELAY_DATA } from '../delays.js'
 
 const INDEX = join(import.meta.dirname, '..', 'index.html')
 
@@ -20,7 +21,9 @@ function liftDestinationHtml() {
   const html = readFileSync(INDEX, 'utf8')
   const escape = slice(html, 'const escapeHtml =', '// The prompt (v5)')
   const search = slice(html, 'function routeKind', '// Debounce:')
-  const { destinationHtml, destinationDay } = new Function(`${escape}\n${search}; return { destinationHtml, destinationDay }`)()
+  // What the page imports from delays.js, handed in by name
+  const { destinationHtml, destinationDay } = new Function('delayFigures', 'delayLine', 'NO_DELAY_DATA',
+    `${escape}\n${search}; return { destinationHtml, destinationDay }`)(delayFigures, delayLine, NO_DELAY_DATA)
   assert.equal(typeof destinationHtml, 'function', 'destinationHtml was not defined by the lifted source')
   return { destinationHtml, destinationDay }
 }
@@ -140,4 +143,50 @@ test('B9: "Show on map" carries the stop_id (escaped)', () => {
   assert.match(destinationHtml(BASE), /data-action="show-on-map" data-stop="BOS">Show on map</)
   const out = destinationHtml({ ...BASE, to: { ...BASE.to, stop_id: '"><img src=x>' }, distance: { miles: 1, train: '"><b>' } })
   assert.doesNotMatch(out, /<img|<b>/)
+})
+
+// ---- B10: past delays ----
+
+const late = (passengers, latePassengers, lateMinutes) => ({ passengers, latePassengers, lateMinutes })
+const run = (t, depart, delay, route = 'Northeast Regional') => ({ train: t, route, depart, delay })
+const RUNS = [run('2150', '7:57 AM', late(1000, 440, 440 * 46), 'Acela'), run('86', '12:37 PM', late(1000, 630, 630 * 45)),
+  run('2158', '4:04 PM', null, 'Acela'), run('176', '7:12 PM', late(1000, 100, 4900))]
+const DELAYS = { note: 'Past delays: FRA, Jul 2025 – Jun 2026.', trains: RUNS, overall: late(3000, 1170, 1170 * 45), least: RUNS[3], most: RUNS[1] }
+
+test('B10: the day in one sentence, the two extremes, every train, where it comes from', () => {
+  const out = destinationHtml({ ...BASE, delays: DELAYS })
+  assert.match(out, /<p class="dest-eyebrow">Past delays<\/p><p class="dest-delays-line"><strong>39%<\/strong> of passengers arrived 15\+ min late, by about 45 min\.<\/p>/)
+  assert.match(out, />10%<\/span><span class="stat-label">Least often late<\/span><span class="stat-label">Train 176, 7:12 PM</)
+  assert.match(out, />63%<\/span><span class="stat-label">Most often late<\/span><span class="stat-label">Train 86, 12:37 PM</)
+  assert.match(out, /<details class="delay-list" data-stop="BOS"><summary>Train by train \(4\)</)
+  assert.equal(count(out, /<tr><td>/g), 4)
+  assert.match(out, /<td>7:57 AM<\/td><th scope="row">2150 <span class="meta">Acela<\/span><\/th><td>44%<\/td><td>46 min<\/td>/)
+  assert.match(out, /<td>4:04 PM<\/td><th scope="row">2158 .*?<\/th><td colspan="2" class="meta">Not enough data<\/td>/)
+  assert.match(out, /Jul 2025 – Jun 2026/)
+  assert.ok(out.indexOf('dest-delays') > out.indexOf('Last departure') && out.indexOf('dest-delays') < out.indexOf('dest-routes-block'))
+})
+
+test('B10: nobody late reads "0%" with a dash; one train has no list; no extremes, no tiles', () => {
+  const punctual = run('176', '7:12 PM', late(1000, 0, 0))
+  const two = destinationHtml({ ...BASE, delays: { ...DELAYS, trains: [punctual, RUNS[0]], overall: punctual.delay, least: null, most: null } })
+  assert.match(two, /<strong>0%<\/strong> of passengers arrived 15\+ min late\.</)
+  assert.match(two, /<td>0%<\/td><td>–<\/td>/)
+  assert.equal(count(two, /class="stat"/g), 5, 'only the usual tiles')
+  const one = destinationHtml({ ...BASE, delays: { ...DELAYS, trains: [punctual], overall: punctual.delay, least: null, most: null } })
+  assert.doesNotMatch(one, /<details/)
+})
+
+test('B10: too little data says so; a failed lookup shows nothing at all', () => {
+  const empty = { note: null, trains: [RUNS[2]], overall: null, least: null, most: null }
+  assert.match(destinationHtml({ ...BASE, delays: empty }), /Not enough delay data for this train\.</)
+  const several = destinationHtml({ ...BASE, delays: { ...empty, trains: [RUNS[2], RUNS[2]] } })
+  assert.match(several, /Not enough delay data for these trains\.</)
+  assert.doesNotMatch(several, /<details|null|undefined/)
+  for (const delays of [null, undefined]) assert.doesNotMatch(destinationHtml({ ...BASE, delays }), /delay/i)
+})
+
+test('B10: hostile text in any delay field is shown, never run', () => {
+  const bad = run(ATTACK, ATTACK, late(1000, 500, 9000), ATTACK)
+  const out = destinationHtml({ ...BASE, to: { ...BASE.to, stop_id: '"><img src=x>' }, delays: { note: ATTACK, trains: [bad, bad, bad], overall: bad.delay, least: bad, most: bad } })
+  assert.ok(!out.includes('<img'), 'raw <img> reached the HTML')
 })

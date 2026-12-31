@@ -132,6 +132,7 @@
     import { logEvent, deviceId, sessionId, testTraffic } from './events.js'
     import { formatToolCall } from './tool-labels.js'
     import { loadHomeStation, saveHomeStation, stationFromSearchRow } from './home-station.js'
+    import { delayFigures, delayLine, NO_DELAY_DATA } from './delays.js'
 
     // ---- Home station picker ----
     // Click the station name, type, pick a result. Reuses /api/search (the
@@ -358,6 +359,38 @@
     function destinationDay(d) {
       return d?.ok && d.weekday && d.date ? `${d.weekday} ${d.date}` : ''
     }
+    // Past delays (B10) of that day's trains into the station: all of them together,
+    // the two extremes, then every train in a closed list. The numbers are the
+    // server's (dayDelays), the wording comes from the pure half of delays.js.
+    // '' (no block at all) when the lookup failed.
+    function delaysHtml(d) {
+      if (!d.delays) return ''
+      const { overall, least, most, trains, note } = d.delays
+      const block = (html) => `<div class="dest-delays"><p class="dest-eyebrow">Past delays</p>${html}</div>`
+      if (!overall) return block(`<p class="dest-delays-line">${NO_DELAY_DATA} for ${trains.length === 1 ? 'this train' : 'these trains'}.</p>`)
+
+      const line = delayLine(overall)
+      const tile = (label, t) =>
+        `<div class="stat"><span class="stat-value">${escapeHtml(delayFigures(t.delay).share)}</span>` +
+        `<span class="stat-label">${label}</span><span class="stat-label">Train ${escapeHtml(t.train)}, ${escapeHtml(t.depart)}</span></div>`
+      const row = (t) => {
+        const figures = t.delay && delayFigures(t.delay)
+        return `<tr><td>${escapeHtml(t.depart)}</td>` +
+          `<th scope="row">${escapeHtml(t.train)} <span class="meta">${escapeHtml(t.route)}</span></th>` +
+          (figures
+            ? `<td>${escapeHtml(figures.share)}</td><td>${escapeHtml(figures.by ?? '–')}</td>`
+            : '<td colspan="2" class="meta">Not enough data</td>') + '</tr>'
+      }
+      return block(
+        `<p class="dest-delays-line"><strong>${escapeHtml(line.share)}</strong> ${escapeHtml(line.text)}.</p>` +
+        (least && most ? `<div class="stat-grid">${tile('Least often late', least)}${tile('Most often late', most)}</div>` : '') +
+        (trains.length > 1
+          ? `<details class="delay-list" data-stop="${escapeHtml(d.to.stop_id)}"><summary>Train by train (${trains.length})</summary><table>` +
+            '<thead><tr><th scope="col">Leaves (ET)</th><th scope="col">Train</th><th scope="col">15+ min late</th><th scope="col">By about</th></tr></thead>' +
+            `<tbody>${trains.map(row).join('')}</tbody></table></details>`
+          : '') +
+        `<p class="answer-note dest-note">${escapeHtml(note)}</p>`)
+    }
     function destinationHtml(d) {
       const holiday = '<p class="answer-note dest-note">Holiday schedules are not modeled; confirm on amtrak.com.</p>'
       if (!d.ok) {
@@ -400,7 +433,7 @@
         `<button type="button" class="dest-button" data-action="show-on-map" data-stop="${escapeHtml(d.to.stop_id)}">Show on map</button>` +
         '<a class="dest-link" href="https://www.amtrak.com/" target="_blank" rel="noopener noreferrer">Amtrak.com →</a>' +
         '</div>'
-      return title + tiles + routes + actions + holiday
+      return title + tiles + delaysHtml(d) + routes + actions + holiday
     }
 
     // Debounce: each keystroke resets the timer, so the query only fires
@@ -513,6 +546,11 @@
         mapReady.then((m) => m?.showStation(stopId))
         logEvent('click', { target_type: 'show_on_map', target_id: stopId, result_group: 'destination' })
         return
+      }
+      // B10: opening (not closing) the list of every train's past delays
+      const list = event.target.closest('.delay-list > summary')?.parentElement
+      if (list && !list.open) {
+        logEvent('click', { target_type: 'delay_list', target_id: list.dataset.stop, result_group: 'destination' })
       }
     })
 

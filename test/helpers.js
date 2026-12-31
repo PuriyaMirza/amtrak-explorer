@@ -50,6 +50,9 @@ export function textResponse(text, usage = { input_tokens: 150, output_tokens: 3
 //   legMiles (schedule.js): `miles`, keyed "FROM>TO" -> { train, stops, miles }
 //   feedInfo (feed.js): `feed`, the feed_info row joined with the calendar days
 //   regionOf (stations.js): `regions`, keyed stop_id -> { state, region }
+//   trainDelays (delays.js): `delays`, keyed "train|station" -> { passengers,
+//     late_passengers, late_minutes } (+ quarters, default 4); `delaysFail` breaks
+//     only this query
 //   weekend finder (findDirectTrainsAll): `fanOut`, keyed "from:NYP" / "to:NYP"
 //     -> rows shaped like the legs query plus other_id / other_name / other_tz
 export function fakeSql({
@@ -65,6 +68,8 @@ export function fakeSql({
   tripRows = {},
   miles = {},
   feed = null,
+  delays = {},
+  delaysFail = null,
 } = {}) {
   const calls = []
   const sql = async (strings, ...values) => {
@@ -81,6 +86,17 @@ export function fakeSql({
     if (text.includes('/* trip stops */')) return tripRows[values[0]] ?? []
     // schedule.js legMiles. values = [from, to]; miles = { 'NYP>PHL': { train, stops, miles } }
     if (text.includes('/* leg miles */')) return miles[`${values[0]}>${values[1]}`] ? [miles[`${values[0]}>${values[1]}`]] : []
+    // delays.js trainDelays. values = [trains, trains, stations, MIN_BUSIEST]
+    if (text.includes('/* train delays */')) {
+      if (delaysFail) throw new Error(delaysFail)
+      const [, trains, ends] = values
+      return trains.flatMap((train, i) => {
+        const row = delays[`${train}|${ends[i]}`]
+        return row
+          ? [{ train, station: ends[i], quarters: 4, from_month: 'Jul 2025', to_month: 'Jun 2026', acela_from: 'Oct 2025', ...row }]
+          : []
+      })
+    }
     // feed.js feedInfo: the one feed_info row (null = no row)
     if (text.includes('/* feed info */')) return feed ? [feed] : []
     if (text.includes('from stops s')) return stations

@@ -50,6 +50,7 @@ import {
 import { stationName } from './home-station.js'
 import { regionMap } from './stations.js'
 import { REGION_BY_KEY } from './regions.js'
+import { trainDelays } from './delays.js'
 
 export const DEFAULT_PAIR_LIMIT = 10
 // Most trains listed per direction. The pairs are built from ALL trains; this
@@ -512,11 +513,12 @@ export function matchDestinations(prepared, filters, { outDate, returnDate, with
 //   outDate     'YYYY-MM-DD'; returnDate 'YYYY-MM-DD', same day up to FINDER_MAX_NIGHTS later
 //   filters     see normalizeFinderFilters
 //
-// Two queries in total (findDirectTrainsAll out and back), however many
-// destinations. Returns plain data:
+// A fixed number of queries, however many destinations: the trains out and back
+// (findDirectTrainsAll) with the regions, then the delay records. Returns plain data:
 //   { from, outDate, returnDate, nights, destinations, total, matched, suggestions,
 //     regionCounts, outsideFeed, notes }
-// Each destination's station has `state` and `regions` (B8).
+// Each destination's station has `state` and `regions` (B8). Each leg of a pair
+// has `delay` (B10): that train's record where the leg ends, or null without enough data.
 // total   = destinations with at least one round trip and NO filters
 // matched = destinations left with the filters (destinations.length)
 export async function planWeekendAll(sql, { from, outDate, returnDate, filters, to = null } = {}) {
@@ -596,5 +598,24 @@ export async function planWeekendAll(sql, { from, outDate, returnDate, filters, 
   if (destinations.some((d) => d.station.timezone && d.station.timezone !== FEED_TIMEZONE)) {
     result.notes.push('Some destinations keep a different local clock than the Eastern times shown.')
   }
+  // Decoration: if the lookup fails the trips still show, without delay lines.
+  try {
+    await addDelays(sql, result)
+  } catch (err) {
+    console.error('trainDelays failed:', err)
+  }
   return result
+}
+
+// B10: puts each leg's delay record on it (delays.js), all cards in one query.
+// Out is measured where it arrives (the destination), back at the home station.
+async function addDelays(sql, result) {
+  const legs = result.destinations.flatMap((d) =>
+    [d.best, ...(d.pairs ?? [])].flatMap(({ out, back }) => [
+      { leg: out, station: d.station.stop_id },
+      { leg: back, station: result.from.stop_id },
+    ]))
+  const { find, note } = await trainDelays(sql, legs.map(({ leg, station }) => ({ train: leg.train, station })))
+  for (const { leg, station } of legs) leg.delay = find(leg.train, station)
+  if (note) result.notes.push(note)
 }

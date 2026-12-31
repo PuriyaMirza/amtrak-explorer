@@ -12,6 +12,7 @@
 // the server (weekend.js pairTrains), which accounts for overnight arrivals
 // and clock changes. This file only formats them.
 import { parseIsoDate } from './schedule.js'
+import { delayLine, pairDelayText } from './delays.js'
 
 export const CARDS_PER_PAGE = 5 // Puriya 2026-12-12: 5, then "Show more"
 export const AMTRAK_URL = 'https://www.amtrak.com/'
@@ -41,6 +42,8 @@ function legModel(label, iso, t) {
     arrivePill: dayOffsetLabel(t.arriveDayOffset),
     train: `Train ${t.train} · ${t.route}`,
     duration: t.duration.replace(/^0h /, ''),
+    // B10: { share, text }, the train's past delays where this leg ends (null = say nothing)
+    delay: delayLine(t.delay),
   }
 }
 
@@ -79,6 +82,7 @@ export function pairRowModel(pair, best) {
   return {
     out: `Out ${leg(pair.out)}`,
     back: `Back ${leg(pair.back)}`,
+    delays: pairDelayText(pair.out.delay, pair.back.delay), // B10
     stay: durationLabel(pair.minutesAtDestination),
     isBest: pair.out.train === best.out.train && pair.back.train === best.back.train &&
       pair.out.depart === best.out.depart && pair.back.depart === best.back.depart,
@@ -189,6 +193,12 @@ export function renderTripCard(doc, m, { loadPairs, loadStops = null, onOpen = (
     sub.append(el('span', null, leg.train), el('span', null, leg.duration))
     const body = el('div', 'trip-leg-body')
     body.append(times, sub)
+    if (leg.delay) {
+      const delay = el('p', 'trip-delay')
+      if (leg.delay.share) delay.append(el('strong', null, leg.delay.share), ' ')
+      delay.append(leg.delay.text)
+      body.append(delay)
+    }
     row.append(when, body)
     card.append(row)
     if (loadStops && leg.tripId) card.append(...stopsToggle(el, () => loadStops(which), () => onOpen('stops')))
@@ -234,6 +244,7 @@ export function renderTripCard(doc, m, { loadPairs, loadStops = null, onOpen = (
           const li = el('li', r.isBest ? 'trip-pair trip-pair--best' : 'trip-pair')
           const legs = el('span', 'trip-pair-legs')
           legs.append(el('span', null, r.out), el('span', null, r.back))
+          if (r.delays) legs.append(el('span', 'trip-pair-delays', r.delays))
           li.append(legs, el('strong', null, r.stay))
           if (r.isBest) li.append(el('span', 'pill pill--soft', 'Shown above'))
           return li

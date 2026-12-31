@@ -111,9 +111,11 @@ test('acceptance: the finder picks the same best pair and hours as planWeekend',
   const single = await planWeekend(sql, { from: 'NYP', to: 'PHL', outDate: FRI, returnDate: SUN, today: '2026-09-01' })
   const top = single.pairs.reduce((a, b) => (b.hoursAtDestination > a.hoursAtDestination ? b : a))
 
-  // Same trains and hours; the finder also carries the exact minutes (B1 shows "53h 12m").
+  // Same trains and hours; the finder also carries the exact minutes (B1 shows "53h 12m")
+  // and each leg's past delays (B10).
   const { minutesAtDestination, ...rest } = phl.best
-  assert.deepEqual(rest, top)
+  const leg = (t) => ({ ...t, delay: null })
+  assert.deepEqual(rest, { ...top, out: leg(top.out), back: leg(top.back) })
   assert.equal(Math.round(minutesAtDestination / 6) / 10, top.hoursAtDestination)
   assert.equal(phl.best.out.train, 'A')
   assert.equal(phl.best.back.train, 'Z')
@@ -402,4 +404,49 @@ test('B2: finder pairs carry the trip id when the rows have one; the ask tool ne
   const one = await planWeekend(fakeSql({ stops: STOPS, legs: { 'NYP>PHL': NYP_PHL, 'PHL>NYP': PHL_NYP } }),
     { from: 'NYP', to: 'PHL', outDate: FRI, returnDate: SUN, today: '2026-09-01' })
   assert.equal(JSON.stringify(one).includes('tripId'), false)
+})
+
+// ---- B10: past delays on each leg ----
+
+const BOS_DELAYS = {
+  '2153|BOS': { passengers: 1000, late_passengers: 440, late_minutes: 440 * 46 }, // out: arrives in Boston
+  '2190|NYP': { passengers: 2000, late_passengers: 100, late_minutes: 3000 }, //     back: arrives home
+  '2153|NYP': { passengers: 9, late_passengers: 9, late_minutes: 9 }, // wrong ends: must not be used
+  '2190|BOS': { passengers: 9, late_passengers: 9, late_minutes: 9 },
+}
+const delayQueries = (sql) => sql.calls.filter((c) => c.text.includes('/* train delays */'))
+
+test('B10: out is measured at the destination, back at the home station, all cards in one query', async () => {
+  const { r, sql } = await finder({}, { delays: BOS_DELAYS })
+  const best = Object.fromEntries(r.destinations.map((d) => [d.station.stop_id, d.best]))
+  assert.deepEqual(best.BOS.out.delay, { passengers: 1000, latePassengers: 440, lateMinutes: 440 * 46 })
+  assert.deepEqual(best.BOS.back.delay, { passengers: 2000, latePassengers: 100, lateMinutes: 3000 })
+  assert.deepEqual([best.CHI.out.delay, best.CHI.back.delay], [null, null], 'no record: null, so the card says so')
+  assert.equal(delayQueries(sql).length, 1)
+  assert.equal(r.notes.filter((n) => n.startsWith('Past delays: ')).length, 1)
+})
+
+test('B10: with `to`, every pair behind "More times" has its delays too', async () => {
+  const { r, sql } = await finder({}, { to: 'BOS', delays: BOS_DELAYS })
+  const [bos] = r.destinations
+  assert.ok(bos.pairs.length > 0)
+  assert.ok(bos.pairs.every((p) => p.out.delay.passengers === 1000 && p.back.delay.passengers === 2000))
+  assert.equal(bos.best.out.delay.passengers, 1000)
+  assert.equal(delayQueries(sql).length, 1)
+})
+
+test('B10: no data anywhere, or nothing that matches: no note, and no query for zero trips', async () => {
+  assert.ok(!(await finder({})).r.notes.some((n) => n.startsWith('Past delays')))
+  const none = await finder({ maxOneWayMinutes: 61 }, { delays: BOS_DELAYS })
+  assert.equal(none.r.matched, 0)
+  assert.equal(delayQueries(none.sql).length, 0)
+})
+
+test('B10: the delay lookup failing costs only the delay lines', async (t) => {
+  const log = t.mock.method(console, 'error', () => {})
+  const { r } = await finder({}, { delays: BOS_DELAYS, delaysFail: 'relation "fra_station_performance" does not exist' })
+  assert.deepEqual(ids(r), ['PHL', 'BOS', 'CHI'])
+  assert.ok(r.destinations.every((d) => !('delay' in d.best.out) && !('delay' in d.best.back)), 'no key: the card shows nothing')
+  assert.ok(!r.notes.some((n) => n.startsWith('Past delays')))
+  assert.equal(log.mock.callCount(), 1, 'but it is logged')
 })

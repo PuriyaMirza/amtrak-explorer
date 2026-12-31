@@ -28,7 +28,7 @@ test('tripCardModel: the card strings for a best pair', () => {
   assert.equal(m.name, 'Philadelphia')
   assert.equal(m.pill, 'Acela')
   assert.deepEqual(m.out, { label: 'OUT', tripId: null, date: 'Fri Dec 18', depart: '5:00 PM', arrive: '6:09 PM',
-    arrivePill: null, train: 'Train 2167 · Acela', duration: '1h 9m' })
+    arrivePill: null, train: 'Train 2167 · Acela', duration: '1h 9m', delay: null })
   assert.equal(m.back.date, 'Sun Dec 20')
   assert.equal(m.back.arrivePill, '+1 day')
   assert.equal(m.stayLabel, 'Time in Philadelphia')
@@ -75,6 +75,24 @@ test('pairRowModel: compact rows, the best pair marked', () => {
   assert.equal(r.isBest, true)
   const other = { ...PHL.best, out: leg('2153', 'Acela', '6:00 AM', '7:09 AM', '1h 9m') }
   assert.equal(pairRowModel(other, PHL.best).isBest, false)
+})
+
+test('B10: past delays on both legs of a card, and on one line per pair', () => {
+  const late = (passengers, latePassengers, lateMinutes) => ({ passengers, latePassengers, lateMinutes })
+  const withDelays = (out, back) => ({ ...PHL.best, out: { ...PHL.best.out, delay: out }, back: { ...PHL.best.back, delay: back } })
+  const model = (best) => tripCardModel({ ...PHL, best }, { ...dates, longestMinutes: 6378 })
+
+  const both = withDelays(late(1000, 440, 440 * 46), late(1000, 0, 0))
+  assert.deepEqual(model(both).out.delay, { share: '44%', text: 'of passengers arrived 15+ min late, by about 46 min' })
+  assert.deepEqual(model(both).back.delay, { share: '0%', text: 'of passengers arrived 15+ min late' })
+  assert.equal(pairRowModel(both, both).delays, '15+ min late: 44% out · 0% back')
+
+  const thin = withDelays(late(1000, 440, 440 * 46), null)
+  assert.deepEqual(model(thin).back.delay, { share: null, text: 'Not enough delay data' })
+  assert.equal(pairRowModel(thin, thin).delays, '15+ min late: 44% out · no data back')
+
+  // The lookup failed (or an older cached answer): no delay key, so nothing is shown
+  assert.deepEqual([model(PHL.best).out.delay, model(PHL.best).back.delay, pairRowModel(PHL.best, PHL.best).delays], [null, null, null])
 })
 
 test('longestStay', () => {

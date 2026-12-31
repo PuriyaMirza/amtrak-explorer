@@ -204,3 +204,38 @@ test('B9: a matched pair carries legMiles; none (null) without a train or on a f
   assert.equal(f.distance, null)
   assert.equal(f.trainsPerDay, 5)
 })
+
+// ---- B10: past delays ----
+
+const DELAYS = {
+  '66|BOS': { passengers: 1000, late_passengers: 180, late_minutes: 8460 },
+  '2150|BOS': { passengers: 1000, late_passengers: 440, late_minutes: 20240 },
+  '1168|BOS': { passengers: 1000, late_passengers: 100, late_minutes: 4900 },
+}
+
+test('B10: that day\'s trains with their past delays into the destination, in departure order', async () => {
+  const sql = fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS }, delays: DELAYS })
+  const { delays } = await destinationSummary(sql, { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.deepEqual(delays.trains.map((t) => [t.train, t.depart, t.delay?.latePassengers ?? null]), [
+    ['66', '5:44 AM', 180], ['1150', '6:53 AM', null], ['2150', '7:57 AM', 440], ['1168', '7:00 PM', 100], ['2999', '11:30 PM', null],
+  ])
+  assert.deepEqual([delays.least.train, delays.most.train], ['1168', '2150'])
+  assert.deepEqual(delays.overall, { passengers: 3000, latePassengers: 720, lateMinutes: 33600 })
+  const [, trains, stations] = sql.calls.find((c) => c.text.includes('/* train delays */')).values
+  assert.deepEqual(trains, [66, 1150, 2150, 1168, 2999])
+  assert.ok(stations.every((s) => s === 'BOS'), 'where the traveler gets off')
+})
+
+test('B10: null without trains that day (and no query), and when the lookup fails', async (t) => {
+  const quiet = fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS }, delays: DELAYS })
+  const none = await destinationSummary(quiet, { from: 'NYP', to: 'BOS', date: '2026-11-01', today: TODAY })
+  assert.equal(none.delays, null)
+  assert.ok(!quiet.calls.some((c) => c.text.includes('/* train delays */')))
+
+  const log = t.mock.method(console, 'error', () => {})
+  const broken = fakeSql({ stops: STOPS, legs: { 'NYP>BOS': NYP_BOS }, delaysFail: 'boom' })
+  const s = await destinationSummary(broken, { from: 'NYP', to: 'BOS', date: '2026-10-29', today: TODAY })
+  assert.equal(s.delays, null)
+  assert.equal(s.trainsPerDay, 5, 'the rest of the card is untouched')
+  assert.equal(log.mock.callCount(), 1)
+})

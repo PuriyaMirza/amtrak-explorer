@@ -3,13 +3,15 @@
 // trains per day, earliest/latest departure, and the routes that serve it."
 //
 // Like weekend.js, there is NO SQL here: the trains come from
-// findDirectTrains (schedule.js) and the destination's state/regions (B8) from
-// regionOf (stations.js), so station matching, the service-day rule,
+// findDirectTrains (schedule.js), the destination's state/regions (B8) from
+// regionOf (stations.js) and past delays (B10) from dayDelays (delays.js), so
+// station matching, the service-day rule,
 // boarding restrictions and the feed's date window all behave exactly as in
 // the ask box. Plain data, no prompt text, no AI in the path.
 import { findDirectTrains, legMiles } from './schedule.js'
 import { stationName } from './home-station.js'
 import { regionOf } from './stations.js'
+import { dayDelays } from './delays.js'
 
 // Our display name where we have one ("New York Penn Station", not the feed's
 // "Ny Moynihan Train Hall At Penn Station"), the same names the picker and the
@@ -48,8 +50,10 @@ export function formatMinutes(minutes) {
 //
 // Returns
 //   { from, to, date, weekday, trainsPerDay, fastest, median, earliest, latest,
-//     routes, medianPartial, outsideFeed, ok, notes, distance }
+//     routes, medianPartial, outsideFeed, ok, notes, distance, delays }
 // distance (B9) = legMiles: { miles, stops, train } (an estimate), or null
+// delays (B10) = dayDelays: how late that day's trains have run into `to`, or
+// null without trains or when the lookup failed
 // where fastest/earliest/latest are trains as findDirectTrains returns them,
 // median is { minutes, duration }, and routes are route names, most trains first.
 // A matched `to` also carries `state` ('PA') and `regions` (['Mid-Atlantic',
@@ -71,26 +75,19 @@ export async function destinationSummary(sql, { from, to, date, today }) {
 
   const matched = r.from?.status === 'matched' && r.to?.status === 'matched' && r.from.stop_id !== r.to.stop_id
 
-  // The header's "MID-ATLANTIC · PA" eyebrow (B8). Decoration only: if the
-  // lookup fails, the numbers still come back, without a state.
-  let place = { state: null, regions: [] }
-  if (r.to?.status === 'matched') {
-    try {
-      place = await regionOf(sql, r.to.stop_id)
-    } catch (err) {
-      console.error('regionOf failed:', err)
-    }
-  }
-
-  // The distance tile (B9). Decoration too: a failure leaves it out.
-  let distance = null
-  if (matched) {
-    try {
-      distance = await legMiles(sql, { from: r.from.stop_id, to: r.to.stop_id })
-    } catch (err) {
-      console.error('legMiles failed:', err)
-    }
-  }
+  // Decoration: the state for "Philadelphia, PA" (B8), the distance tile (B9) and
+  // past delays (B10). Asked for together, so the page waits for the slowest, not
+  // for all three in turn. If one fails, the rest still comes back without it.
+  const optional = (name, lookup, fallback) => lookup.catch((err) => {
+    console.error(`${name} failed:`, err)
+    return fallback
+  })
+  const noPlace = { state: null, regions: [] }
+  const [place, distance, delays] = await Promise.all([
+    r.to?.status === 'matched' ? optional('regionOf', regionOf(sql, r.to.stop_id), noPlace) : noPlace,
+    matched ? optional('legMiles', legMiles(sql, { from: r.from.stop_id, to: r.to.stop_id }), null) : null,
+    matched && r.trains.length > 0 ? optional('dayDelays', dayDelays(sql, r.trains, r.to.stop_id), null) : null,
+  ])
 
   return {
     from: withDisplayName(r.from),
@@ -108,5 +105,6 @@ export async function destinationSummary(sql, { from, to, date, today }) {
     ok: matched,
     notes: r.notes,
     distance,
+    delays,
   }
 }
